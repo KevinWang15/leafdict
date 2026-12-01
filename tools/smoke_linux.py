@@ -41,7 +41,11 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run(["xdotool", "type", "write"], env=env, check=True, timeout=10)
         subprocess.run(["xdotool", "key", "Return"], env=env, check=True, timeout=10)
         expect_recent("en\tECDICT\twrite")
-        print("Native launch, forwarded lookup and keyboard query replacement passed.")
+        subprocess.run(["xdotool", "key", "ctrl+5", "ctrl+1", "ctrl+a"], env=env, check=True, timeout=10)
+        subprocess.run(["xdotool", "type", "leaf"], env=env, check=True, timeout=10)
+        subprocess.run(["xdotool", "key", "Return"], env=env, check=True, timeout=10)
+        expect_recent("en\tECDICT\tleaf")
+        print("Native launch, forwarded lookup, keyboard query replacement and source switching passed.")
     finally:
         primary.terminate()
         primary.wait(timeout=10)

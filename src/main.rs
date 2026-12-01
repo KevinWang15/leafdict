@@ -27,11 +27,24 @@ use std::{collections::HashMap, path::PathBuf};
 
 actions!(
     leafdict,
-    [Find, Next, Previous, Open, CancelNote, LookupClipboard]
+    [
+        Find,
+        Next,
+        Previous,
+        Open,
+        CancelNote,
+        LookupClipboard,
+        ShowDictionary,
+        ShowWordBook,
+        ShowFlashcards,
+        ShowHistory,
+        ShowDictionaries,
+        QuitLeafdict
+    ]
 );
-const INK: u32 = 0x203541;
-const MUTED: u32 = 0x596c75;
-const LINE: u32 = 0xd8e2e3;
+const INK: u32 = 0x25272b;
+const MUTED: u32 = 0x60656d;
+const LINE: u32 = 0xd0d2d6;
 
 fn grouped(value: usize) -> String {
     let digits = value.to_string();
@@ -55,6 +68,8 @@ enum Page {
 }
 
 struct Desk {
+    sidebar_width: Option<Pixels>,
+    resizing: bool,
     lex: Lexicon,
     ids: HashMap<SharedString, usize>,
     field: Entity<QueryField>,
@@ -112,6 +127,8 @@ impl Desk {
             }
         };
         let mut desk = Self {
+            sidebar_width: None,
+            resizing: false,
             lex,
             ids,
             field,
@@ -347,12 +364,39 @@ fn main() {
     gpui_platform::application().run(move |cx| {
         query_field::bind_keys(cx);
         cx.bind_keys([
+            KeyBinding::new(secondary!("1"), ShowDictionary, Some("Leafdict")),
+            KeyBinding::new(secondary!("2"), ShowWordBook, Some("Leafdict")),
+            KeyBinding::new(secondary!("3"), ShowFlashcards, Some("Leafdict")),
+            KeyBinding::new(secondary!("4"), ShowHistory, Some("Leafdict")),
+            KeyBinding::new(secondary!("5"), ShowDictionaries, Some("Leafdict")),
+            KeyBinding::new(secondary!("q"), QuitLeafdict, Some("Leafdict")),
             KeyBinding::new(secondary!("k"), Find, Some("Leafdict")),
             KeyBinding::new(secondary!("shift-l"), LookupClipboard, Some("Leafdict")),
             KeyBinding::new("up", Previous, Some("Leafdict")),
             KeyBinding::new("down", Next, Some("Leafdict")),
             KeyBinding::new("enter", Open, Some("Leafdict")),
             KeyBinding::new("escape", CancelNote, Some("NoteEditor")),
+        ]);
+        cx.set_menus([
+            Menu::new("Leafdict").items([MenuItem::action("Quit Leafdict", QuitLeafdict)]),
+            Menu::new("Edit").items([
+                MenuItem::os_action("Cut", query_field::Cut, OsAction::Cut),
+                MenuItem::os_action("Copy", query_field::Copy, OsAction::Copy),
+                MenuItem::os_action("Paste", query_field::Paste, OsAction::Paste),
+                MenuItem::separator(),
+                MenuItem::os_action("Select All", query_field::SelectAll, OsAction::SelectAll),
+            ]),
+            Menu::new("Lookup").items([
+                MenuItem::action("Find Word…", Find),
+                MenuItem::action("Look Up Clipboard", LookupClipboard),
+            ]),
+            Menu::new("View").items([
+                MenuItem::action("Dictionary", ShowDictionary),
+                MenuItem::action("Word Book", ShowWordBook),
+                MenuItem::action("Flashcards", ShowFlashcards),
+                MenuItem::action("History", ShowHistory),
+                MenuItem::action("Dictionaries", ShowDictionaries),
+            ]),
         ]);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {

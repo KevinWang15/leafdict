@@ -2,7 +2,7 @@
 
 A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Windows. The dictionary ships inside the executable: no API key, account, or first-run download.
 
-![Leafdict showing “write” and its word forms in the native Linux window](docs/lookup.png)
+![Leafdict showing the dictionary entry for “read” in the native Linux window](docs/lookup.png)
 
 ## Run
 
@@ -21,7 +21,7 @@ Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your sys
 ## Try it
 
 1. Search **tea**, **茶**, or **cha2**. English headwords return English-to-Chinese definitions from ECDICT; CC-CEDICT also finds Chinese entries by their English meanings. Chinese lookup accepts either script. Pinyin accepts unnumbered syllables without spaces, e.g. **lvcha**.
-2. Click a result or press **Enter** to add it to History. The index previews each result’s first meaning. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) selects the current query so you can type a replacement. **×** clears it. Search returns up to 64 ranked matches.
+2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) selects the current query so you can type a replacement. **×** clears it. Search returns up to 64 ranked matches. Drag the sidebar divider to resize the index, or double-click to reset it. **Ctrl+1–5** (**⌘1–5** on macOS) switches between the five sidebar views.
    English lookup recognizes common inflections (for example **wrote** → **write**) and shows clickable spelling suggestions for near misses with no matches.
 3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
 4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.
@@ -38,11 +38,11 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 
 **Backups:** Close Leafdict before copying its local `Leafdict` data folder. Restore the whole folder to migrate both your study records and installed books. On Linux it is normally `~/.local/share/Leafdict`; on macOS `~/Library/Application Support/Leafdict`; on Windows `%LOCALAPPDATA%\Leafdict`. No cloud account is involved.
 
-To share just vocabulary, use **Word book → Copy TSV**. Paste into a UTF-8 `.tsv` file or a spreadsheet. This exports the available entries and definitions, without private notes or review history.
+To share just vocabulary, choose **Word book → Copy word book as TSV**. Paste into a UTF-8 `.tsv` file or a spreadsheet. This exports the available entries and definitions, without private notes or review history.
 
 **Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
 
-**Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Reimporting the same filename replaces the installed copy without changing saved entry keys. Removing a book deletes neither the source files nor your notes.
+**Bring your own dictionary:** Open **Dictionaries**, use **Browse…** or paste a file path and press Enter. Reimporting the same filename replaces the installed copy without changing saved entry keys. Removing a book deletes neither the source files nor your notes.
 
 - **MDict:** Select the `.mdx`, with its matching `.mdd` and numbered companions (e.g. `.1.mdd`) beside it. They are imported together and the originals are no longer needed. To try it, import `docs/Field Guide.mdx` and search **optical prism**. [View the resulting native article](docs/mdict.png).
 - **TSV:** Try `docs/Travel.tsv`. Each UTF-8 line is a headword, a tab, and a definition. Repeated headwords add senses; literal `\n` starts a new line.
