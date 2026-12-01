@@ -18,6 +18,7 @@ impl Catalog {
         if let Some(dir) = &directory {
             let (books, errors) = import::load(dir);
             lex.0.extend(books);
+            lex.invalidate_spelling();
             if !errors.is_empty() {
                 message = format!(
                     "Some dictionaries could not be loaded: {}",
@@ -85,6 +86,7 @@ impl Desk {
             |entry| !matches!(&entry.source,Source::Imported(title) if title.as_str()==name),
         );
         self.lex.0.extend(entries);
+        self.lex.invalidate_spelling();
         self.ids = self
             .lex
             .0

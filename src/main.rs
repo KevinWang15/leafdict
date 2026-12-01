@@ -86,6 +86,7 @@ struct Desk {
     last_lookup: Option<SharedString>,
     hits: Vec<usize>,
     suggestions: Vec<SharedString>,
+    correction_preview: bool,
     cursor: usize,
     library: Library,
     path: Option<PathBuf>,
@@ -106,6 +107,11 @@ struct Desk {
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |_, _, cx| cx.notify())
+            .detach();
+        cx.background_executor()
+            .spawn(async {
+                lexicon::prepare_english();
+            })
             .detach();
         let mut lex = Lexicon::bundled();
         let catalog = catalog::Catalog::load(&mut lex);
@@ -152,6 +158,7 @@ impl Desk {
             last_lookup: None,
             hits: vec![],
             suggestions: vec![],
+            correction_preview: false,
             cursor: 0,
             library,
             path,
@@ -180,6 +187,7 @@ impl Desk {
         self.finish_note(cx);
         self.page = page;
         self.suggestions.clear();
+        self.correction_preview = false;
         let now = library::now();
         self.hits = match page {
             Page::Dictionaries | Page::Settings => Vec::new(),
@@ -196,10 +204,9 @@ impl Desk {
                         })
                         .collect()
                 } else {
-                    let hits = self.lex.search(&query);
-                    if hits.is_empty() {
-                        self.suggestions = self.lex.suggestions(&query);
-                    }
+                    let (hits, corrections) = self.lex.lookup(&query);
+                    self.correction_preview = corrections.preview;
+                    self.suggestions = corrections.words;
                     hits
                 }
             }

@@ -99,6 +99,7 @@ impl Desk {
 
     pub(super) fn command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let focused = self.field.read(cx).focus_handle(cx).is_focused(window);
+        let can_clear = self.page == Page::Search && !self.field.read(cx).query().is_empty();
         let search = div()
             .id("dictionary-search")
             .h(px(29.))
@@ -109,6 +110,7 @@ impl Desk {
             .items_center()
             .gap_1()
             .px_2()
+            .when(can_clear, |field| field.pr(px(3.)))
             .border_1()
             .rounded(px(6.))
             .border_color(rgb(if focused { 0x666666 } else { 0xb8b8b8 }))
@@ -139,32 +141,32 @@ impl Desk {
                     ))
                     .on_click(cx.listener(|desk, _, window, cx| desk.focus_search(window, cx)))
             })
-            .when(
-                self.page == Page::Search && !self.field.read(cx).query().is_empty(),
-                |b| {
-                    b.child(
-                        div()
-                            .id("clear-search")
-                            .help(
-                                "Clear search",
-                                "Clear the search field and return to the word index.",
-                                None,
-                            )
-                            .size(px(17.))
-                            .rounded_sm()
-                            .text_center()
-                            .text_color(rgb(MUTED))
-                            .hover(|s| s.bg(rgb(INDEX)))
-                            .child("×")
-                            .on_click(cx.listener(|desk, _, window, cx| {
-                                desk.field
-                                    .update(cx, |f, cx| f.set_value(String::new(), cx));
-                                desk.navigate(Page::Search, cx);
-                                window.focus(&desk.field.read(cx).focus_handle(cx), cx);
-                            })),
-                    )
-                },
-            );
+            .when(can_clear, |b| {
+                b.child(
+                    div()
+                        .id("clear-search")
+                        .help(
+                            "Clear search",
+                            "Clear the search field and return to the word index.",
+                            None,
+                        )
+                        .size(px(23.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(INDEX)))
+                        .child(icon!("window-close", 12., MUTED))
+                        .on_click(cx.listener(|desk, _, window, cx| {
+                            desk.field
+                                .update(cx, |f, cx| f.set_value(String::new(), cx));
+                            desk.navigate(Page::Search, cx);
+                            window.focus(&desk.field.read(cx).focus_handle(cx), cx);
+                        })),
+                )
+            });
         div()
             .h_full()
             .px_2()

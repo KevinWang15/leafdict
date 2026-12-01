@@ -1,4 +1,9 @@
 use gpui::SharedString;
+use std::cell::OnceCell;
+
+mod spelling;
+pub use spelling::Corrections;
+pub(crate) use spelling::prepare_english;
 
 #[derive(Clone, PartialEq)]
 pub enum Source {
@@ -28,6 +33,7 @@ pub struct Entry {
     folded_word: String,
     plain_reading: String,
     english: String,
+    rank: u16,
 }
 
 impl Entry {
@@ -47,6 +53,7 @@ impl Entry {
             reading: reading.into(),
             senses: definition.into(),
             english: definition.to_lowercase(),
+            rank: u16::MAX,
             folded_word,
             plain_reading: String::new(),
         }
@@ -168,68 +175,39 @@ fn fold_reading(value: &str) -> String {
         .collect()
 }
 
-pub struct Lexicon(pub Vec<Entry>);
-
-fn one_edit(left: &[u8], right: &[u8]) -> bool {
-    if left.len() > right.len() {
-        return one_edit(right, left);
-    }
-    if right.len() - left.len() > 1 {
-        return false;
-    }
-    let index = left
-        .iter()
-        .zip(right)
-        .take_while(|(lhs, rhs)| lhs == rhs)
-        .count();
-    if left.len() != right.len() {
-        return left[index..] == right[index + 1..];
-    }
-    index < left.len()
-        && (left[index + 1..] == right[index + 1..]
-            || (index + 1 < left.len()
-                && left[index] == right[index + 1]
-                && left[index + 1] == right[index]
-                && left[index + 2..] == right[index + 2..]))
-}
+pub struct Lexicon(pub Vec<Entry>, OnceCell<spelling::Index>);
 
 impl Lexicon {
-    pub fn suggestions(&self, query: &str) -> Vec<SharedString> {
-        let query = query.trim().to_ascii_lowercase();
-        if !(3..=60).contains(&query.len()) || !query.bytes().all(|byte| byte.is_ascii_alphabetic())
-        {
-            return vec![];
-        }
-        let mut words: Vec<_> = self
-            .0
-            .iter()
-            .filter(|entry| {
-                entry.source != Source::Cedict
-                    && one_edit(query.as_bytes(), entry.folded_word.as_bytes())
-            })
-            .map(|entry| entry.headword.clone())
-            .collect();
-        words.sort();
-        words.dedup();
-        words.truncate(5);
-        words
+    pub fn corrections(&self, query: &str) -> Corrections {
+        spelling::lookup(query, &self.0, &self.1)
+    }
+
+    pub fn invalidate_spelling(&mut self) {
+        self.1.take();
     }
     pub fn bundled() -> Self {
         let mut lex = Self::load(include_str!("../data/cedict.txt"));
         lex.0
-            .extend(include_str!("../data/ecdict.tsv").lines().map(|line| {
-                let mut fields = line.splitn(4, '\t');
-                let word = fields.next().unwrap();
-                let reading = fields.next().expect("ECDICT phonetic field");
-                let exchange = fields.next().expect("ECDICT word forms");
-                let definition = fields
-                    .next()
-                    .expect("ECDICT translation")
-                    .replace("\\n", "\n");
-                let mut entry = Entry::glossary(Source::Ecdict, word, reading, &definition);
-                entry.exchange = exchange;
-                entry
-            }));
+            .extend(
+                include_str!("../data/ecdict.tsv")
+                    .lines()
+                    .enumerate()
+                    .map(|(index, line)| {
+                        let mut fields = line.splitn(4, '\t');
+                        let word = fields.next().unwrap();
+                        let reading = fields.next().expect("ECDICT phonetic field");
+                        let exchange = fields.next().expect("ECDICT word forms");
+                        let definition = fields
+                            .next()
+                            .expect("ECDICT translation")
+                            .replace("\\n", "\n");
+                        let mut entry = Entry::glossary(Source::Ecdict, word, reading, &definition);
+                        entry.exchange = exchange;
+                        let ranks = include_bytes!("../data/ecdict-ranks.bin");
+                        entry.rank = u16::from_le_bytes([ranks[index * 2], ranks[index * 2 + 1]]);
+                        entry
+                    }),
+            );
         lex
     }
     pub fn load(data: &'static str) -> Self {
@@ -252,16 +230,36 @@ impl Lexicon {
                         exchange: "",
                         plain_reading: fold_reading(reading),
                         english: senses.to_lowercase(),
+                        rank: u16::MAX,
                     })
                 })
                 .collect(),
+            OnceCell::new(),
         )
     }
 
     pub fn search(&self, query: &str) -> Vec<usize> {
+        self.ranked_search(query).0
+    }
+
+    pub fn lookup(&self, query: &str) -> (Vec<usize>, Corrections) {
+        let (hits, rank) = self.ranked_search(query);
+        if rank.is_some() && rank != Some(6) {
+            return (hits, Corrections::default());
+        }
+        let mut corrections = self.corrections(query);
+        corrections.preview &= hits.is_empty();
+        if corrections.preview {
+            (self.search(&corrections.words[0]), corrections)
+        } else {
+            (hits, corrections)
+        }
+    }
+
+    fn ranked_search(&self, query: &str) -> (Vec<usize>, Option<u8>) {
         let query = query.trim().to_lowercase();
         if query.is_empty() {
-            return vec![];
+            return (vec![], None);
         }
         let plain = fold_reading(&query);
         let mut hits = Vec::new();
@@ -313,7 +311,8 @@ impl Lexicon {
             hits.truncate(64);
         }
         hits.sort_unstable();
-        hits.into_iter().map(|hit| hit.3).collect()
+        let rank = hits.first().map(|hit| hit.0);
+        (hits.into_iter().map(|hit| hit.3).collect(), rank)
     }
 }
 
@@ -394,12 +393,13 @@ mod tests {
         );
         for typo in ["dictonary", "diictionary", "dictiomary", "dictionray"] {
             assert!(
-                lex.suggestions(typo)
+                lex.corrections(typo)
+                    .words
                     .iter()
                     .any(|word| word == "dictionary"),
                 "{typo}"
             );
         }
-        assert!(lex.suggestions("不认识").is_empty());
+        assert!(lex.corrections("不认识").words.is_empty());
     }
 }

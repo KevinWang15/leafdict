@@ -42,7 +42,8 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as package:
     for file in (root / "docs").iterdir():
         if file.is_file():
             package.write(file, resources + "docs/" + file.name)
-    for file in ["assets/icons/LICENSE", "data/ECDICT-LICENSE", "data/GPUI-LICENSE-APACHE"]:
+    for file in ["assets/icons/LICENSE", "data/ECDICT-LICENSE", "data/GPUI-LICENSE-APACHE",
+                 "data/spelling/SCOWL-NOTICES", "data/spelling/SPELLBOOK-LICENSE"]:
         package.write(root / file, resources + file)
     with (root / "data/cedict.txt").open(encoding="utf-8") as dictionary:
         header = []

@@ -72,6 +72,12 @@ impl Desk {
         let brand = drag_area(window, cx)
             .w(self.sidebar_width(window))
             .flex_none()
+            .rounded_tl(radius)
+            .bg(linear_gradient(
+                90.,
+                linear_color_stop(rgb(0xd5d5d5), 0.06),
+                linear_color_stop(rgba(0xd5d5d500), 1.),
+            ))
             .flex()
             .items_center()
             .gap_2()
@@ -102,7 +108,6 @@ impl Desk {
                 0x595959
             }))
             .child(brand)
-            .child(div().w(px(1.)).h(px(19.)).bg(rgba(0x00000020)))
             .child(self.command_bar(window, cx));
         if custom_controls {
             let caps = window.window_controls();

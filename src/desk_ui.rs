@@ -765,34 +765,6 @@ impl Desk {
                         ))
                     }),
             );
-            if !self.suggestions.is_empty() {
-                let mut row = div()
-                    .px_4()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .items_center()
-                    .child("Did you mean");
-                for (index, word) in self.suggestions.iter().enumerate() {
-                    let query = word.to_string();
-                    row = row.child(
-                        div()
-                            .id(("suggestion", index))
-                            .cursor_pointer()
-                            .text_color(rgb(ACTION_INK))
-                            .underline()
-                            .child(word.clone())
-                            .on_click(cx.listener(move |desk, _, window, cx| {
-                                desk.open_request(
-                                    quick_lookup::Request::Lookup(query.clone()),
-                                    window,
-                                    cx,
-                                )
-                            })),
-                    );
-                }
-                body = body.child(row);
-            }
         }
         div()
             .flex_1()
@@ -841,6 +813,55 @@ impl Desk {
                     )
                 },
             )
+            .when(!self.suggestions.is_empty(), |pane| {
+                let mut row = div()
+                    .px_4()
+                    .py_2()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .text_sm();
+                if self.correction_preview {
+                    row = row
+                        .child(format!("Showing results for “{}”", self.suggestions[0]))
+                        .child(
+                            button("literal-spelling")
+                                .child("Search as typed")
+                                .on_click(cx.listener(|desk, _, _, cx| {
+                                    desk.correction_preview = false;
+                                    desk.hits.clear();
+                                    desk.cursor = 0;
+                                    desk.article_scroll.set_offset(Point::default());
+                                    cx.notify();
+                                })),
+                        );
+                } else {
+                    row = row.child("Did you mean:");
+                    for (index, word) in self.suggestions.iter().enumerate() {
+                        let query = word.to_string();
+                        row = row.child(
+                            div()
+                                .id(("suggestion", index))
+                                .role(Role::Button)
+                                .cursor_pointer()
+                                .text_color(rgb(ACTION_INK))
+                                .underline()
+                                .child(word.clone())
+                                .on_click(cx.listener(move |desk, _, window, cx| {
+                                    desk.open_request(
+                                        quick_lookup::Request::Lookup(query.clone()),
+                                        window,
+                                        cx,
+                                    )
+                                })),
+                        );
+                    }
+                }
+                pane.child(row)
+            })
             .child(body)
             .when(review, |pane| {
                 pane.children(

@@ -1,6 +1,7 @@
 """Build the bundled English headword snapshot from an upstream ECDICT CSV."""
 
 import csv
+import struct
 import sys
 
 PHRASES = {
@@ -17,4 +18,7 @@ with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
             continue
         fields = [word, row["phonetic"], row["exchange"], row["translation"].strip()]
         if fields[0] and fields[3]:
-            print("\t".join(" ".join(field.split()) for field in fields))
+            if "--ranks" in sys.argv[2:]:
+                sys.stdout.buffer.write(struct.pack("<H", min(rank or int(row["bnc"] or 0) or 65535, 65535)))
+            else:
+                print("\t".join(" ".join(field.split()) for field in fields))

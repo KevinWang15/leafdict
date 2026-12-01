@@ -2660,7 +2660,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "leafdict"
-version = "0.3.13"
+version = "0.3.16"
 dependencies = [
  "anyhow",
  "dirs",
@@ -2679,6 +2679,7 @@ dependencies = [
  "serde_json",
  "simplecss",
  "soloud",
+ "spellbook",
  "svgtypes",
  "tempfile",
  "tl",
@@ -4690,6 +4691,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "24e67f2813f8e234bee15d2457e19cd7d7f8c5908b3c85b1a5b3296abb7606ab"
 dependencies = [
  "cmake",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]

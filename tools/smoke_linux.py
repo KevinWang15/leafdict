@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as directory:
     card = "en\tECDICT\tleaf"
     profile.parent.mkdir()
     profile.write_text(json.dumps({"saved": [card], "recent": []}), encoding="utf-8")
-    primary = subprocess.Popen([binary, "--lookup", "dictionary"], env=env)
+    primary = subprocess.Popen([binary, "--lookup", "dictionray"], env=env)
 
     def expect_recent(key):
         deadline = time.monotonic() + 30
