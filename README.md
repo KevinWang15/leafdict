@@ -8,6 +8,8 @@ A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Wi
 
 For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
 
+GitHub Actions builds on native macOS, Windows and Linux runners on each push or pull request. Open **Actions → Native builds**, select the run for your commit, and download **Leafdict-macOS** or **Leafdict-Windows** under **Artifacts** after the corresponding job succeeds. Unpack the artifact and then its platform ZIP. Use **Run workflow** on the default branch to build again without a new commit.
+
 Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your system. From this directory run `cargo run --release --locked`. Use `cargo test --locked` for the test suite. The initial build downloads GPUI and its dependencies.
 
 - **Linux:** X11 or Wayland, a Vulkan-capable graphics driver, a standard UI font and a CJK font. On Ubuntu install `build-essential pkg-config cmake libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev fonts-dejavu-core fonts-noto-cjk`.
