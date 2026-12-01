@@ -168,8 +168,30 @@ impl Desk {
     }
 
     pub fn catalog_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut books = div().border_1().border_color(rgb(LINE)).rounded_md();
+        let mut books = div()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(LINE))
+            .overflow_hidden();
+        let total = self.catalog.counts.len();
         for (index, (name, count)) in self.catalog.counts.iter().enumerate() {
+            let (code, color, kind) = match name.as_str() {
+                "CC-CEDICT" => (
+                    "中",
+                    0x3c6476,
+                    "Chinese–English  ·  Pinyin and traditional forms",
+                ),
+                "ECDICT" => (
+                    "En",
+                    0x49726a,
+                    "English–Chinese  ·  Definitions and word forms",
+                ),
+                _ if mdict::is_book(name) => ("M", 0x796347, "MDict  ·  Imported dictionary"),
+                _ if name.to_ascii_lowercase().ends_with(".ifo") => {
+                    ("S", 0x635b7a, "StarDict  ·  Imported dictionary")
+                }
+                _ => ("T", 0x635b7a, "Glossary  ·  Imported dictionary"),
+            };
             let bundled = matches!(name.as_str(), "CC-CEDICT" | "ECDICT");
             let owned = name.clone();
             books = books.child(
@@ -178,29 +200,62 @@ impl Desk {
                     .py_2()
                     .flex()
                     .items_center()
-                    .justify_between()
-                    .border_b_1()
-                    .border_color(rgb(LINE))
+                    .gap_3()
+                    .bg(rgb(0xffffff))
+                    .when(index + 1 < total, |row| {
+                        row.border_b_1().border_color(rgb(LINE))
+                    })
                     .child(
                         div()
-                            .child(div().font_weight(FontWeight::SEMIBOLD).child(name.clone()))
-                            .child(div().text_xs().text_color(rgb(MUTED)).child(format!(
-                                "{count} headwords  ·  {}",
-                                if bundled {
-                                    "Included with Leafdict"
-                                } else {
-                                    "Imported dictionary"
-                                }
-                            ))),
+                            .w(px(31.))
+                            .h(px(36.))
+                            .rounded(px(3.))
+                            .border_l_2()
+                            .border_color(rgba(0x00000044))
+                            .bg(rgb(color))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(0xfffae6))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(code),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(rgb(MUTED))
+                                    .child(kind),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child(format!("{} entries", grouped(*count))),
                     )
                     .when(!bundled, |row| {
                         row.child(
                             div()
                                 .id(("remove-book", index))
-                                .cursor_pointer()
                                 .px_2()
                                 .py_1()
-                                .text_color(rgb(0x995039))
+                                .rounded_sm()
+                                .cursor_pointer()
+                                .text_size(px(12.))
+                                .text_color(rgb(0x904533))
+                                .hover(|s| s.bg(rgb(0xffefe9)))
                                 .child(if self.catalog.pending_remove.as_ref() == Some(name) {
                                     "Confirm removal"
                                 } else {
@@ -213,14 +268,51 @@ impl Desk {
                     }),
             );
         }
-        div().id("books-pane").overflow_y_scroll().flex_1().p_4().child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child("Dictionary shelf"))
-            .child(div().mt_1().mb_3().text_sm().text_color(rgb(MUTED)).child("Installed books are searched together, entirely offline."))
-            .child(books).child(div().mt_4().font_weight(FontWeight::SEMIBOLD).child("Import a dictionary"))
-            .child(div().mt_1().text_sm().text_color(rgb(MUTED)).child("Choose MDict (.mdx), StarDict (.ifo) or a glossary (.tsv). For pictures and recordings, keep the matching .mdd beside the .mdx before importing."))
+        let importer=div().mt_4().p_4().rounded_md().bg(rgb(0xebf2ee)).border_1().border_color(rgb(0xd0dfd7))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child("Import a dictionary"))
+            .child(div().mt_1().text_sm().text_color(rgb(MUTED)).child("Choose MDict (.mdx), StarDict (.ifo), or a glossary (.tsv). Keep companion files beside the book when importing."))
             .child(div().mt_3().flex().gap_2().items_center()
-                .child(div().h(px(30.)).min_w_0().flex_1().flex().items_center().px_2().border_1().border_color(rgb(LINE)).rounded_md().child(self.catalog.location.clone()))
-                .child(button("browse-book").child("Browse…").on_click(cx.listener(|desk,_,_,cx|desk.browse_book(cx))))
-                .child(button("import-book").child(if self.catalog.importing{"Reading…"}else{"Import path"}).on_click(cx.listener(|desk,_,_,cx|desk.import_typed_path(cx)))))
-            .child(div().mt_2().text_color(rgb(0x326fa7)).child(self.catalog.message.clone()))
+                .child(div().h(px(32.)).min_w_0().flex_1().flex().items_center().px_2().bg(rgb(0xffffff)).border_1().border_color(rgb(0xb6c8c2)).rounded_md().child(self.catalog.location.clone()))
+                .child(button("import-book").child(if self.catalog.importing {"Reading…"} else {"Import path"}).on_click(cx.listener(|desk,_,_,cx|desk.import_typed_path(cx))))
+                .child(crate::desk_ui::primary_button("browse-book").child("Browse…").on_click(cx.listener(|desk,_,_,cx|desk.browse_book(cx)))))
+            .when(!self.catalog.message.is_empty(),|panel|panel.child(div().mt_2().text_sm().child(self.catalog.message.clone())));
+        div()
+            .id("books-pane")
+            .overflow_y_scroll()
+            .flex_1()
+            .bg(rgb(0xf9faf7))
+            .child(
+                div()
+                    .w_full()
+                    .p_5()
+                    .max_w(px(1100.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(rgb(0x487067))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("LOCAL LIBRARY"),
+                    )
+                    .child(
+                        div()
+                            .mt_1()
+                            .text_size(px(27.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Dictionary shelf"),
+                    )
+                    .child(
+                        div()
+                            .mb_4()
+                            .mt_1()
+                            .text_sm()
+                            .text_color(rgb(MUTED))
+                            .child(format!(
+                                "{total} dictionaries  ·  {} entries, searchable offline",
+                                grouped(self.lex.0.len())
+                            )),
+                    )
+                    .child(books)
+                    .child(importer),
+            )
     }
 }

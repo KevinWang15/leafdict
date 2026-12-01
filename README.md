@@ -8,6 +8,8 @@ A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Wi
 
 For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
 
+For Linux desktop-menu integration, place `leafdict` on your desktop session’s `PATH` and copy the contents of the package’s `share/` directory into `~/.local/share/`. The launcher and scalable icon use the same application ID as the native window.
+
 GitHub Actions builds on native macOS, Windows and Linux runners on each push or pull request. Open **Actions → Native builds**, select the run for your commit, and download **Leafdict-macOS** or **Leafdict-Windows** under **Artifacts** after the corresponding job succeeds. Unpack the artifact and then its platform ZIP. Use **Run workflow** on the default branch to build again without a new commit.
 
 Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your system. From this directory run `cargo run --release --locked`. Use `cargo test --locked` for the test suite. The initial build downloads GPUI and its dependencies.
@@ -19,7 +21,7 @@ Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your sys
 ## Try it
 
 1. Search **tea**, **茶**, or **cha2**. English headwords return English-to-Chinese definitions from ECDICT; CC-CEDICT also finds Chinese entries by their English meanings. Chinese lookup accepts either script. Pinyin accepts unnumbered syllables without spaces, e.g. **lvcha**.
-2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) focuses lookup. Search returns up to 64 ranked matches.
+2. Click a result or press **Enter** to add it to History. The index previews each result’s first meaning. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) selects the current query so you can type a replacement. **×** clears it. Search returns up to 64 ranked matches.
    English lookup recognizes common inflections (for example **wrote** → **write**) and shows clickable spelling suggestions for near misses with no matches.
 3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
 4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.

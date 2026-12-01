@@ -29,9 +29,21 @@ actions!(
     leafdict,
     [Find, Next, Previous, Open, CancelNote, LookupClipboard]
 );
-const INK: u32 = 0x263444;
-const MUTED: u32 = 0x657380;
-const LINE: u32 = 0xd8dde2;
+const INK: u32 = 0x203541;
+const MUTED: u32 = 0x596c75;
+const LINE: u32 = 0xd8e2e3;
+
+fn grouped(value: usize) -> String {
+    let digits = value.to_string();
+    let mut text = String::new();
+    for (index, digit) in digits.char_indices() {
+        if index != 0 && (digits.len() - index).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
@@ -349,6 +361,12 @@ fn main() {
         })
         .detach();
         let options = WindowOptions {
+            app_id: Some("org.leafdict".into()),
+            icon: Some(std::sync::Arc::new(
+                image::load_from_memory(include_bytes!("../assets/brand/leafdict.png"))
+                    .expect("bundled application icon")
+                    .into_rgba8(),
+            )),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
                 size(px(920.), px(650.)),

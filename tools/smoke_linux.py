@@ -33,7 +33,15 @@ with tempfile.TemporaryDirectory() as directory:
         expect_recent("en\tECDICT\tdictionary")
         subprocess.run([binary, "--lookup", "茶"], env=env, check=True, timeout=10)
         expect_recent("茶 茶 [cha2")
-        print("Native window opened; second lookup reached the primary instance.")
+        window = subprocess.check_output(
+            ["xdotool", "search", "--all", "--onlyvisible", "--pid", str(primary.pid), "--name", "^Leafdict$"],
+            env=env, text=True, timeout=10).splitlines()[0]
+        subprocess.run(["xdotool", "windowfocus", "--sync", window, "key", "ctrl+k"],
+                       env=env, check=True, timeout=10)
+        subprocess.run(["xdotool", "type", "write"], env=env, check=True, timeout=10)
+        subprocess.run(["xdotool", "key", "Return"], env=env, check=True, timeout=10)
+        expect_recent("en\tECDICT\twrite")
+        print("Native launch, forwarded lookup and keyboard query replacement passed.")
     finally:
         primary.terminate()
         primary.wait(timeout=10)

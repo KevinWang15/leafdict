@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Leafdict
+Comment=Offline Chinese–English dictionary
+Exec=leafdict
+Icon=org.leafdict
+Terminal=false
+Categories=Education;Dictionary;
+StartupWMClass=org.leafdict

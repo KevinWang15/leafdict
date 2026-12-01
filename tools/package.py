@@ -32,8 +32,12 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as package:
         info = dict(CFBundleName="Leafdict", CFBundleExecutable="leafdict",
                     CFBundleIdentifier="org.leafdict.desktop", CFBundlePackageType="APPL",
                     CFBundleShortVersionString=version, CFBundleVersion=version,
-                    NSHighResolutionCapable=True)
+                    NSHighResolutionCapable=True, CFBundleIconFile="leafdict.icns")
         package.writestr(bundle + "Info.plist", plistlib.dumps(info))
+        package.write(root / "assets/brand/leafdict.icns", resources + "leafdict.icns")
+    elif args.target == "linux":
+        package.write(root / "assets/brand/leafdict.svg", resources + "share/icons/hicolor/scalable/apps/org.leafdict.svg")
+        package.write(root / "assets/brand/org.leafdict.desktop", resources + "share/applications/org.leafdict.desktop")
     package.write(root / "README.md", resources + "README.md")
     for file in (root / "docs").iterdir():
         if file.is_file():
