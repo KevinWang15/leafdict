@@ -31,7 +31,9 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 
 **Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Try the included `docs/Travel.tsv`. A UTF-8 TSV has one headword, a tab, and a definition per line; repeated headwords add senses, and literal `\n` starts a new line. StarDict imports use a `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain-text entries are imported, not synonyms or media. Each book is limited to 64 MiB of expanded data and 300,000 headwords. Reimporting the same filename updates that book without changing saved entry keys. Removing it deletes only the installed copy, not the original or your notes.
 
-[Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, system-wide selection, pronunciation audio, or MDX import.
+**Pronunciation:** Click **Listen** beside the reading. Leafdict synthesizes the headword locally in English or Mandarin. Install `espeak-ng` on Linux; on macOS and Windows, install a matching system voice. This is synthesized speech, not a recording.
+
+[Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, screen OCR, or MDX import.
 
 ## Credits
 

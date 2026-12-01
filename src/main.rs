@@ -15,6 +15,7 @@ mod import;
 mod lexicon;
 mod library;
 mod query_field;
+mod speech;
 use gpui::{prelude::*, *};
 use lexicon::Lexicon;
 use library::Library;
@@ -50,6 +51,8 @@ struct Desk {
     warning: Option<String>,
     revealed: bool,
     due_only: bool,
+    speaking: bool,
+    notice: Option<String>,
     list_scroll: ScrollHandle,
     article_scroll: ScrollHandle,
     expanded: [bool; 3],
@@ -103,6 +106,8 @@ impl Desk {
             warning,
             revealed: false,
             due_only: true,
+            speaking: false,
+            notice: None,
             list_scroll: ScrollHandle::new(),
             article_scroll: ScrollHandle::new(),
             expanded: [true; 3],
@@ -171,6 +176,7 @@ impl Desk {
     }
 
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.notice = None;
         self.finish_note(cx);
         if let Some(&id) = self.hits.get(index) {
             self.cursor = index;
@@ -221,6 +227,31 @@ impl Desk {
             self.persist();
             self.navigate(Page::Review, cx);
         }
+    }
+
+    fn pronounce(&mut self, cx: &mut Context<Self>) {
+        if self.speaking {
+            return;
+        }
+        let Some(&id) = self.hits.get(self.cursor) else {
+            return;
+        };
+        let word = self.lex.0[id].headword.clone();
+        self.speaking = true;
+        self.notice = None;
+        cx.notify();
+        cx.spawn(async move |desk, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { speech::speak(&word) })
+                .await;
+            let _ = desk.update(cx, |desk, cx| {
+                desk.speaking = false;
+                desk.notice = result.err().map(|err| format!("Pronunciation: {err}"));
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn edit_note(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {

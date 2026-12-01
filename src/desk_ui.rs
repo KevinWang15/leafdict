@@ -622,17 +622,36 @@ impl Desk {
                             )
                             .child(tools),
                     )
-                    .child(div().mt_1().text_sm().text_color(rgb(BLUE)).child(
-                        if !review || self.revealed {
-                            reading.clone()
-                        } else {
-                            format!(
-                                "Card {} of {} · Recall the reading and meaning.",
-                                self.cursor + 1,
-                                self.hits.len()
-                            )
-                        },
-                    ))
+                    .child(
+                        div()
+                            .mt_1()
+                            .flex()
+                            .gap_2()
+                            .items_center()
+                            .text_sm()
+                            .text_color(rgb(BLUE))
+                            .when(!review || self.revealed, |row| {
+                                row.child(
+                                    button("listen")
+                                        .child(icon!("volume-2", 13., BLUE))
+                                        .child(if self.speaking {
+                                            "Speaking…"
+                                        } else {
+                                            "Listen"
+                                        })
+                                        .on_click(cx.listener(|desk, _, _, cx| desk.pronounce(cx))),
+                                )
+                            })
+                            .child(if !review || self.revealed {
+                                reading.clone()
+                            } else {
+                                format!(
+                                    "Card {} of {} · Recall the reading and meaning.",
+                                    self.cursor + 1,
+                                    self.hits.len()
+                                )
+                            }),
+                    )
                     .when(!review || self.revealed, |header| {
                         header.child(self.study_marks(self.hits[self.cursor], cx))
                     }),
@@ -844,9 +863,14 @@ impl Render for Desk {
                     .bg(rgb(0xf0f1f3))
                     .text_color(rgb(MUTED))
                     .text_size(px(11.))
-                    .child(self.warning.clone().unwrap_or_else(|| {
-                        format!("Leafdict   ·   {} entries   ·   Offline", self.lex.0.len())
-                    }))
+                    .child(
+                        self.warning
+                            .clone()
+                            .or_else(|| self.notice.clone())
+                            .unwrap_or_else(|| {
+                                format!("Leafdict   ·   {} entries   ·   Offline", self.lex.0.len())
+                            }),
+                    )
                     .child(format!("{} saved", self.library.saved.len())),
             )
     }
