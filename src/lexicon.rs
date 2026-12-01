@@ -24,6 +24,7 @@ pub struct Entry {
     pub reading: SharedString,
     pub senses: SharedString,
     pub key: SharedString,
+    exchange: &'static str,
     folded_word: String,
     plain_reading: String,
     english: String,
@@ -39,6 +40,7 @@ impl Entry {
         };
         Self {
             key: format!("{prefix}\t{}\t{word}", source.title()).into(),
+            exchange: "",
             source,
             headword: word.into(),
             traditional: SharedString::default(),
@@ -72,6 +74,24 @@ impl Entry {
         } else {
             self.source.title()
         }
+    }
+
+    pub fn forms(&self) -> impl Iterator<Item = (&'static str, &'static str)> {
+        self.exchange.split('/').filter_map(|part| {
+            let (kind, form) = part.split_once(':')?;
+            let caption = match kind {
+                "p" => "Past",
+                "d" => "Past participle",
+                "i" => "Present participle",
+                "3" => "Third person",
+                "r" => "Comparative",
+                "t" => "Superlative",
+                "s" => "Plural",
+                "0" => "Base form",
+                _ => return None,
+            };
+            Some((caption, form))
+        })
     }
 }
 
@@ -150,19 +170,65 @@ fn fold_reading(value: &str) -> String {
 
 pub struct Lexicon(pub Vec<Entry>);
 
+fn one_edit(left: &[u8], right: &[u8]) -> bool {
+    if left.len() > right.len() {
+        return one_edit(right, left);
+    }
+    if right.len() - left.len() > 1 {
+        return false;
+    }
+    let index = left
+        .iter()
+        .zip(right)
+        .take_while(|(lhs, rhs)| lhs == rhs)
+        .count();
+    if left.len() != right.len() {
+        return left[index..] == right[index + 1..];
+    }
+    index < left.len()
+        && (left[index + 1..] == right[index + 1..]
+            || (index + 1 < left.len()
+                && left[index] == right[index + 1]
+                && left[index + 1] == right[index]
+                && left[index + 2..] == right[index + 2..]))
+}
+
 impl Lexicon {
+    pub fn suggestions(&self, query: &str) -> Vec<SharedString> {
+        let query = query.trim().to_ascii_lowercase();
+        if !(3..=60).contains(&query.len()) || !query.bytes().all(|byte| byte.is_ascii_alphabetic())
+        {
+            return vec![];
+        }
+        let mut words: Vec<_> = self
+            .0
+            .iter()
+            .filter(|entry| {
+                entry.source != Source::Cedict
+                    && one_edit(query.as_bytes(), entry.folded_word.as_bytes())
+            })
+            .map(|entry| entry.headword.clone())
+            .collect();
+        words.sort();
+        words.dedup();
+        words.truncate(5);
+        words
+    }
     pub fn bundled() -> Self {
         let mut lex = Self::load(include_str!("../data/cedict.txt"));
         lex.0
             .extend(include_str!("../data/ecdict.tsv").lines().map(|line| {
-                let mut fields = line.splitn(3, '\t');
+                let mut fields = line.splitn(4, '\t');
                 let word = fields.next().unwrap();
                 let reading = fields.next().expect("ECDICT phonetic field");
+                let exchange = fields.next().expect("ECDICT word forms");
                 let definition = fields
                     .next()
                     .expect("ECDICT translation")
                     .replace("\\n", "\n");
-                Entry::glossary(Source::Ecdict, word, reading, &definition)
+                let mut entry = Entry::glossary(Source::Ecdict, word, reading, &definition);
+                entry.exchange = exchange;
+                entry
             }));
         lex
     }
@@ -183,6 +249,7 @@ impl Lexicon {
                         reading: SharedString::new_static(reading),
                         senses: SharedString::new_static(senses),
                         key: SharedString::new_static(key),
+                        exchange: "",
                         plain_reading: fold_reading(reading),
                         english: senses.to_lowercase(),
                     })
@@ -202,7 +269,12 @@ impl Lexicon {
             let gloss_match = entry.english.contains(&query);
             let rank = if entry.folded_word == query || entry.traditional == query {
                 0
-            } else if entry.reading.eq_ignore_ascii_case(&query) {
+            } else if (entry.source == Source::Cedict && entry.reading.eq_ignore_ascii_case(&query))
+                || (!entry.exchange.is_empty()
+                    && entry.forms().any(|(label, form)| {
+                        label != "Base form" && form.eq_ignore_ascii_case(&query)
+                    }))
+            {
                 1
             } else if gloss_match
                 && entry
@@ -315,5 +387,19 @@ mod tests {
                 .any(|text| text.contains("顺便"))
         );
         assert_eq!(lex.0[lex.search("茶")[0]].key, "茶 茶 [cha2");
+        assert!(
+            lex.search("wrote")
+                .iter()
+                .any(|&id| lex.0[id].headword == "write")
+        );
+        for typo in ["dictonary", "diictionary", "dictiomary", "dictionray"] {
+            assert!(
+                lex.suggestions(typo)
+                    .iter()
+                    .any(|word| word == "dictionary"),
+                "{typo}"
+            );
+        }
+        assert!(lex.suggestions("不认识").is_empty());
     }
 }

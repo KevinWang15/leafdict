@@ -16,6 +16,7 @@ Install current stable Rust and the native build tools for your system. From thi
 
 1. Search **tea**, **茶**, or **cha2**. English headwords return English-to-Chinese definitions from ECDICT; CC-CEDICT also finds Chinese entries by their English meanings. Chinese lookup accepts either script. Pinyin accepts unnumbered syllables without spaces, e.g. **lvcha**.
 2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) focuses lookup. Search returns up to 64 ranked matches.
+   English lookup recognizes common inflections (for example **wrote** → **write**) and shows clickable spelling suggestions for near misses with no matches.
 3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
 4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.
 5. Click a **Familiarity** star to rate the entry from New to Mastered. Click the same star again to clear it. New flashcard sessions start with unrated words, then the least familiar; changing a rating during review won’t shuffle the current session.

@@ -304,7 +304,10 @@ impl Desk {
             );
             if selected {
                 for (section, title) in SECTIONS.iter().enumerate() {
-                    if section == 1 && entry.source != lexicon::Source::Cedict {
+                    if section == 1
+                        && entry.source != lexicon::Source::Cedict
+                        && entry.forms().next().is_none()
+                    {
                         continue;
                     }
                     let title = if section == 0 {
@@ -668,12 +671,19 @@ impl Desk {
                             .child(div().flex_1().child(sense.to_string())),
                     );
                 }
-                let mut forms = div().pt_2().flex().gap_6();
-                for (caption, value) in [
+                let mut forms = div().pt_2().flex().flex_wrap().gap_4();
+                let chinese_forms = [
                     ("Simplified", entry.headword.as_str()),
                     ("Traditional", entry.traditional.as_str()),
                     ("Pinyin", &reading),
-                ] {
+                ];
+                let fields: Vec<_> = if entry.source == lexicon::Source::Cedict {
+                    chinese_forms.to_vec()
+                } else {
+                    entry.forms().collect()
+                };
+                let has_forms = !fields.is_empty();
+                for (caption, value) in fields {
                     forms = forms.child(
                         div()
                             .child(div().text_xs().text_color(rgb(MUTED)).child(caption))
@@ -682,7 +692,7 @@ impl Desk {
                 }
                 body = body
                     .child(self.section(0, entry.source.title(), meanings, cx))
-                    .when(entry.source == lexicon::Source::Cedict, |body| {
+                    .when(has_forms, |body| {
                         body.child(self.section(1, SECTIONS[1], forms, cx))
                     });
                 let samples = examples(entry);
@@ -750,6 +760,33 @@ impl Desk {
                 Page::History => "No recent lookups. Select a dictionary result to add one.",
                 _ => "No saved words yet. Open a dictionary entry and choose Save word.",
             }));
+            if !self.suggestions.is_empty() {
+                let mut row = div()
+                    .px_4()
+                    .flex()
+                    .gap_2()
+                    .items_center()
+                    .child("Did you mean");
+                for (index, word) in self.suggestions.iter().enumerate() {
+                    let query = word.to_string();
+                    row = row.child(
+                        div()
+                            .id(("suggestion", index))
+                            .cursor_pointer()
+                            .text_color(rgb(BLUE))
+                            .underline()
+                            .child(word.clone())
+                            .on_click(cx.listener(move |desk, _, window, cx| {
+                                desk.open_request(
+                                    quick_lookup::Request::Lookup(query.clone()),
+                                    window,
+                                    cx,
+                                )
+                            })),
+                    );
+                }
+                body = body.child(row);
+            }
         }
         div()
             .flex_1()

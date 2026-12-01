@@ -15,6 +15,6 @@ with open(sys.argv[1], encoding="utf-8-sig", newline="") as source:
         rank = int(row["frq"] or 0)
         if not (row["tag"] or row["oxford"] == "1" or 0 < rank <= 30000 or word in PHRASES):
             continue
-        fields = [word, row["phonetic"], row["translation"].strip()]
-        if fields[0] and fields[2]:
+        fields = [word, row["phonetic"], row["exchange"], row["translation"].strip()]
+        if fields[0] and fields[3]:
             print("\t".join(" ".join(field.split()) for field in fields))

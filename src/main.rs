@@ -49,6 +49,7 @@ struct Desk {
     focus: FocusHandle,
     page: Page,
     hits: Vec<usize>,
+    suggestions: Vec<SharedString>,
     cursor: usize,
     library: Library,
     path: Option<PathBuf>,
@@ -104,6 +105,7 @@ impl Desk {
             focus: cx.focus_handle(),
             page: Page::Search,
             hits: vec![],
+            suggestions: vec![],
             cursor: 0,
             library,
             path,
@@ -123,6 +125,7 @@ impl Desk {
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.finish_note(cx);
         self.page = page;
+        self.suggestions.clear();
         let now = library::now();
         self.hits = match page {
             Page::Dictionaries => Vec::new(),
@@ -139,7 +142,11 @@ impl Desk {
                         })
                         .collect()
                 } else {
-                    self.lex.search(&query)
+                    let hits = self.lex.search(&query);
+                    if hits.is_empty() {
+                        self.suggestions = self.lex.suggestions(&query);
+                    }
+                    hits
                 }
             }
             Page::Review => self
