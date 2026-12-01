@@ -48,7 +48,10 @@ fn button(id: &'static str) -> Stateful<Div> {
 }
 
 fn examples(entry: &lexicon::Entry) -> &'static [(&'static str, &'static str)] {
-    let word = entry.simplified;
+    if entry.source != lexicon::Source::Cedict {
+        return &[];
+    }
+    let word = entry.headword.as_str();
     if word == "苹果" && entry.reading != "ping2 guo3" {
         return &[];
     }
@@ -282,18 +285,26 @@ impl Desk {
                     } else {
                         icon!("file-text", 11., MUTED)
                     })
-                    .child(div().text_sm().child(entry.simplified))
+                    .child(div().text_sm().truncate().child(entry.headword.clone()))
                     .child(
                         div()
                             .text_size(px(11.))
                             .truncate()
                             .text_color(rgb(MUTED))
-                            .child(lexicon::pronunciation(entry.reading)),
+                            .child(entry.pronunciation()),
                     )
                     .on_click(cx.listener(move |desk, _, _, cx| desk.select(position, cx))),
             );
             if selected {
                 for (section, title) in SECTIONS.iter().enumerate() {
+                    if section == 1 && entry.source != lexicon::Source::Cedict {
+                        continue;
+                    }
+                    let title = if section == 0 {
+                        entry.source.title()
+                    } else {
+                        title
+                    };
                     if section == 2 && examples(entry).is_empty() {
                         continue;
                     }
@@ -310,7 +321,7 @@ impl Desk {
                             .cursor_pointer()
                             .hover(|style| style.bg(rgb(0xe0e8ef)))
                             .child(icon!("chevron-right", 10., MUTED))
-                            .child(*title)
+                            .child(title.to_owned())
                             .on_click(cx.listener(move |desk, _, _, cx| {
                                 desk.expanded[section] = true;
                                 desk.article_scroll.scroll_to_top_of_item(section + 1);
@@ -354,7 +365,7 @@ impl Desk {
             .child(list)
     }
 
-    fn section(&self, index: usize, content: Div, cx: &mut Context<Self>) -> Div {
+    fn section(&self, index: usize, title: &str, content: Div, cx: &mut Context<Self>) -> Div {
         let open = self.expanded[index];
         div()
             .mx_4()
@@ -378,7 +389,7 @@ impl Desk {
                     } else {
                         icon!("chevron-right", 13., BLUE)
                     })
-                    .child(SECTIONS[index])
+                    .child(title.to_owned())
                     .on_click(cx.listener(move |desk, _, _, cx| {
                         desk.expanded[index] = !desk.expanded[index];
                         cx.notify();
@@ -387,7 +398,8 @@ impl Desk {
             .when(open, |section| section.child(content))
     }
 
-    fn study_marks(&self, key: &'static str, cx: &mut Context<Self>) -> Div {
+    fn study_marks(&self, id: usize, cx: &mut Context<Self>) -> Div {
+        let key = &self.lex.0[id].key;
         let rating = self.library.rating(key);
         let note = self.library.note(key);
         let mut stars = div().flex().items_center().gap(px(2.));
@@ -401,6 +413,7 @@ impl Desk {
                     .hover(|style| style.text_color(rgb(0xc37c17)))
                     .child(if level <= rating { "★" } else { "☆" })
                     .on_click(cx.listener(move |desk, _, _, cx| {
+                        let key = &desk.lex.0[id].key;
                         let previous = desk.library.rating(key);
                         desk.library
                             .set_rating(key, if previous == level { 0 } else { level });
@@ -412,7 +425,7 @@ impl Desk {
         let editing = self
             .note_editor
             .as_ref()
-            .filter(|(editing_key, _)| *editing_key == key);
+            .filter(|(editing_id, _)| *editing_id == id);
         let mut panel = div().mt_2().child(
             div()
                 .flex()
@@ -439,7 +452,7 @@ impl Desk {
                                 "Edit note"
                             })
                             .on_click(cx.listener(move |desk, _, window, cx| {
-                                desk.edit_note(key, window, cx)
+                                desk.edit_note(id, window, cx)
                             })),
                     )
                 }),
@@ -519,7 +532,7 @@ impl Desk {
             .child(
                 div()
                     .font_weight(FontWeight::BOLD)
-                    .child(entry.map_or("Lookup", |value| value.simplified)),
+                    .child(entry.map_or_else(|| "Lookup".into(), |value| value.headword.clone())),
             )
             .child(
                 div()
@@ -529,8 +542,12 @@ impl Desk {
                     .child(title),
             );
         if let Some(entry) = entry {
-            let saved = self.library.saved.iter().any(|key| key == entry.key);
-            let reading = lexicon::pronunciation(entry.reading);
+            let saved = self
+                .library
+                .saved
+                .iter()
+                .any(|key| key.as_str() == entry.key.as_str());
+            let reading = entry.pronunciation();
             let mut tools = div().flex().items_center().gap_2();
             if !review {
                 tools = tools
@@ -551,11 +568,11 @@ impl Desk {
                             .on_click(cx.listener(|desk, _, _, cx| {
                                 let entry = &desk.lex.0[desk.hits[desk.cursor]];
                                 cx.write_to_clipboard(ClipboardItem::new_string(format!(
-                                    "{} / {} [{}]\n{}\n— CC-CEDICT (CC BY-SA 4.0)",
-                                    entry.simplified,
-                                    entry.traditional,
-                                    entry.reading,
-                                    entry.senses.replace('/', "; ")
+                                    "{} {}\n{}\n— {}",
+                                    entry.headword,
+                                    entry.pronunciation(),
+                                    entry.definitions().collect::<Vec<_>>().join("; "),
+                                    entry.citation()
                                 )));
                             })),
                     );
@@ -582,7 +599,7 @@ impl Desk {
                                 div()
                                     .text_size(px(27.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child(entry.simplified),
+                                    .child(entry.headword.clone()),
                             )
                             .child(tools),
                     )
@@ -598,25 +615,25 @@ impl Desk {
                         },
                     ))
                     .when(!review || self.revealed, |header| {
-                        header.child(self.study_marks(entry.key, cx))
+                        header.child(self.study_marks(self.hits[self.cursor], cx))
                     }),
             );
             if !review || self.revealed {
                 let mut meanings = div().pt_2();
-                for (num, sense) in entry.senses.split('/').enumerate() {
+                for (num, sense) in entry.definitions().enumerate() {
                     meanings = meanings.child(
                         div()
                             .flex()
                             .gap_2()
                             .py(px(2.))
                             .child(div().text_color(rgb(MUTED)).child(format!("{}.", num + 1)))
-                            .child(div().flex_1().child(sense)),
+                            .child(div().flex_1().child(sense.to_string())),
                     );
                 }
                 let mut forms = div().pt_2().flex().gap_6();
                 for (caption, value) in [
-                    ("Simplified", entry.simplified),
-                    ("Traditional", entry.traditional),
+                    ("Simplified", entry.headword.as_str()),
+                    ("Traditional", entry.traditional.as_str()),
                     ("Pinyin", &reading),
                 ] {
                     forms = forms.child(
@@ -626,8 +643,10 @@ impl Desk {
                     );
                 }
                 body = body
-                    .child(self.section(0, meanings, cx))
-                    .child(self.section(1, forms, cx));
+                    .child(self.section(0, entry.source.title(), meanings, cx))
+                    .when(entry.source == lexicon::Source::Cedict, |body| {
+                        body.child(self.section(1, SECTIONS[1], forms, cx))
+                    });
                 let samples = examples(entry);
                 if !samples.is_empty() {
                     let mut sentences = div().pt_2();
@@ -647,7 +666,7 @@ impl Desk {
                                 ),
                         );
                     }
-                    body = body.child(self.section(2, sentences, cx));
+                    body = body.child(self.section(2, SECTIONS[2], sentences, cx));
                 }
             }
         } else {
@@ -726,7 +745,7 @@ impl Render for Desk {
                     .text_color(rgb(MUTED))
                     .text_size(px(11.))
                     .child(self.warning.clone().unwrap_or_else(|| {
-                        format!("CC-CEDICT   ·   {} entries   ·   Offline", self.lex.0.len())
+                        format!("Leafdict   ·   {} entries   ·   Offline", self.lex.0.len())
                     }))
                     .child(format!("{} saved", self.library.saved.len())),
             )

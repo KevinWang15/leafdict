@@ -1,11 +1,78 @@
+use gpui::SharedString;
+
+#[derive(Clone, PartialEq)]
+pub enum Source {
+    Cedict,
+    Ecdict,
+    Imported(SharedString),
+}
+
+impl Source {
+    pub fn title(&self) -> &str {
+        match self {
+            Self::Cedict => "CC-CEDICT",
+            Self::Ecdict => "ECDICT",
+            Self::Imported(name) => name,
+        }
+    }
+}
+
 pub struct Entry {
-    pub traditional: &'static str,
-    pub simplified: &'static str,
-    pub reading: &'static str,
-    pub senses: &'static str,
-    pub key: &'static str,
+    pub source: Source,
+    pub traditional: SharedString,
+    pub headword: SharedString,
+    pub reading: SharedString,
+    pub senses: SharedString,
+    pub key: SharedString,
+    folded_word: String,
     plain_reading: String,
     english: String,
+}
+
+impl Entry {
+    pub fn glossary(source: Source, word: &str, reading: &str, definition: &str) -> Self {
+        let folded_word = word.to_lowercase();
+        let prefix = if source == Source::Ecdict {
+            "en"
+        } else {
+            "user"
+        };
+        Self {
+            key: format!("{prefix}\t{}\t{word}", source.title()).into(),
+            source,
+            headword: word.into(),
+            traditional: SharedString::default(),
+            reading: reading.into(),
+            senses: definition.into(),
+            english: definition.to_lowercase(),
+            folded_word,
+            plain_reading: String::new(),
+        }
+    }
+
+    pub fn definitions(&self) -> impl Iterator<Item = &str> {
+        self.senses.split(if self.source == Source::Cedict {
+            '/'
+        } else {
+            '\n'
+        })
+    }
+
+    pub fn pronunciation(&self) -> String {
+        if self.source == Source::Cedict {
+            pronunciation(&self.reading)
+        } else {
+            self.reading.to_string()
+        }
+    }
+
+    pub fn citation(&self) -> &str {
+        if self.source == Source::Cedict {
+            "CC-CEDICT (CC BY-SA 4.0)"
+        } else {
+            self.source.title()
+        }
+    }
 }
 
 const TONES: [&str; 6] = ["aāáǎà", "eēéěè", "iīíǐì", "oōóǒò", "uūúǔù", "üǖǘǚǜ"];
@@ -84,6 +151,21 @@ fn fold_reading(value: &str) -> String {
 pub struct Lexicon(pub Vec<Entry>);
 
 impl Lexicon {
+    pub fn bundled() -> Self {
+        let mut lex = Self::load(include_str!("../data/cedict.txt"));
+        lex.0
+            .extend(include_str!("../data/ecdict.tsv").lines().map(|line| {
+                let mut fields = line.splitn(3, '\t');
+                let word = fields.next().unwrap();
+                let reading = fields.next().expect("ECDICT phonetic field");
+                let definition = fields
+                    .next()
+                    .expect("ECDICT translation")
+                    .replace("\\n", "\n");
+                Entry::glossary(Source::Ecdict, word, reading, &definition)
+            }));
+        lex
+    }
     pub fn load(data: &'static str) -> Self {
         Self(
             data.lines()
@@ -94,11 +176,13 @@ impl Lexicon {
                     let (traditional, simplified) = words.split_once(' ')?;
                     let senses = senses.trim_end_matches('/');
                     Some(Entry {
-                        traditional,
-                        simplified,
-                        reading,
-                        senses,
-                        key,
+                        source: Source::Cedict,
+                        traditional: SharedString::new_static(traditional),
+                        headword: SharedString::new_static(simplified),
+                        folded_word: simplified.to_lowercase(),
+                        reading: SharedString::new_static(reading),
+                        senses: SharedString::new_static(senses),
+                        key: SharedString::new_static(key),
                         plain_reading: fold_reading(reading),
                         english: senses.to_lowercase(),
                     })
@@ -116,20 +200,24 @@ impl Lexicon {
         let mut hits = Vec::new();
         for (index, entry) in self.0.iter().enumerate() {
             let gloss_match = entry.english.contains(&query);
-            let rank = if entry.simplified == query || entry.traditional == query {
+            let rank = if entry.folded_word == query || entry.traditional == query {
                 0
             } else if entry.reading.eq_ignore_ascii_case(&query) {
                 1
             } else if gloss_match
                 && entry
                     .english
-                    .split('/')
+                    .split(if entry.source == Source::Cedict {
+                        '/'
+                    } else {
+                        '\n'
+                    })
                     .any(|sense| sense == query || sense.strip_prefix("to ") == Some(&query))
             {
                 2
             } else if !plain.is_empty() && entry.plain_reading == plain {
                 3
-            } else if entry.simplified.starts_with(&query) || entry.traditional.starts_with(&query)
+            } else if entry.folded_word.starts_with(&query) || entry.traditional.starts_with(&query)
             {
                 4
             } else if gloss_match
@@ -146,7 +234,7 @@ impl Lexicon {
             } else {
                 continue;
             };
-            hits.push((rank, entry.simplified.len(), entry.senses.len(), index));
+            hits.push((rank, entry.headword.len(), entry.senses.len(), index));
         }
         if hits.len() > 64 {
             hits.select_nth_unstable(64);
@@ -193,7 +281,7 @@ mod tests {
         for query in ["dictionary", "ci2 dian3", "詞典", "词典"] {
             let hits = lex.search(query);
             assert!(
-                hits.iter().any(|&index| lex.0[index].simplified == "词典"),
+                hits.iter().any(|&index| lex.0[index].headword == "词典"),
                 "{query}"
             );
             assert!(hits.len() <= 64);
@@ -207,5 +295,25 @@ mod tests {
             "liú shuǐ Lǜ chá dòu de"
         );
         assert_eq!(fold_reading("lǜ chá"), "lücha");
+    }
+
+    #[test]
+    fn english_headword_precedes_reverse_lookup_and_keeps_stable_keys() {
+        let lex = Lexicon::bundled();
+        assert!(
+            lex.0
+                .iter()
+                .filter(|entry| entry.source == Source::Ecdict)
+                .count()
+                > 29000
+        );
+        let hits = lex.search("By the way");
+        assert_eq!(lex.0[hits[0]].headword, "by the way");
+        assert!(
+            lex.0[hits[0]]
+                .definitions()
+                .any(|text| text.contains("顺便"))
+        );
+        assert_eq!(lex.0[lex.search("茶")[0]].key, "茶 茶 [cha2");
     }
 }

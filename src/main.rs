@@ -23,7 +23,6 @@ actions!(leafdict, [Find, Next, Previous, Open, CancelNote]);
 const INK: u32 = 0x263444;
 const MUTED: u32 = 0x657380;
 const LINE: u32 = 0xd8dde2;
-const DATA: &str = include_str!("../data/cedict.txt");
 
 #[derive(Clone, Copy, PartialEq)]
 enum Page {
@@ -35,9 +34,9 @@ enum Page {
 
 struct Desk {
     lex: Lexicon,
-    ids: HashMap<&'static str, usize>,
+    ids: HashMap<SharedString, usize>,
     field: Entity<QueryField>,
-    note_editor: Option<(&'static str, Entity<QueryField>)>,
+    note_editor: Option<(usize, Entity<QueryField>)>,
     focus: FocusHandle,
     page: Page,
     hits: Vec<usize>,
@@ -53,12 +52,12 @@ struct Desk {
 
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let lex = Lexicon::load(DATA);
+        let lex = Lexicon::bundled();
         let ids = lex
             .0
             .iter()
             .enumerate()
-            .map(|(index, entry)| (entry.key, index))
+            .map(|(index, entry)| (entry.key.clone(), index))
             .collect();
         let field = cx.new(|cx| QueryField::new("English, 汉字, or pinyin…", cx));
         window.focus(&field.read(cx).focus_handle(cx), cx);
@@ -169,7 +168,7 @@ impl Desk {
             self.list_scroll.scroll_to_item(index);
             self.revealed = false;
             if self.page == Page::Search {
-                self.library.visit(self.lex.0[id].key);
+                self.library.visit(&self.lex.0[id].key);
                 self.persist();
             }
             cx.notify();
@@ -178,7 +177,7 @@ impl Desk {
 
     fn toggle(&mut self, cx: &mut Context<Self>) {
         if let Some(&id) = self.hits.get(self.cursor) {
-            self.library.toggle(self.lex.0[id].key);
+            self.library.toggle(&self.lex.0[id].key);
             self.persist();
             if self.page == Page::Saved {
                 self.navigate(Page::Saved, cx);
@@ -199,21 +198,22 @@ impl Desk {
         }
     }
 
-    fn edit_note(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+    fn edit_note(&mut self, id: usize, window: &mut Window, cx: &mut Context<Self>) {
         let editor = cx.new(|cx| {
             QueryField::with_text(
                 "A reminder or example of your own…",
-                self.library.note(key),
+                self.library.note(&self.lex.0[id].key),
                 cx,
             )
         });
         window.focus(&editor.read(cx).focus_handle(cx), cx);
-        self.note_editor = Some((key, editor));
+        self.note_editor = Some((id, editor));
         cx.notify();
     }
 
     fn finish_note(&mut self, cx: &mut Context<Self>) {
-        if let Some((key, editor)) = self.note_editor.take() {
+        if let Some((id, editor)) = self.note_editor.take() {
+            let key = &self.lex.0[id].key;
             let text = editor.read(cx).query();
             if self.library.note(key) != text.trim() {
                 self.library.set_note(key, &text);

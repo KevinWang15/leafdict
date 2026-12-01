@@ -14,7 +14,7 @@ Install current stable Rust and the native build tools for your system. From thi
 
 ## Try it
 
-1. Search **tea**, **茶**, or **cha2**. English lookup searches the English meanings of Chinese headwords; it is not a separate English learner’s dictionary. Chinese lookup accepts either script. Pinyin also accepts unnumbered syllables without spaces, e.g. **lvcha**.
+1. Search **tea**, **茶**, or **cha2**. English headwords return English-to-Chinese definitions from ECDICT; CC-CEDICT also finds Chinese entries by their English meanings. Chinese lookup accepts either script. Pinyin accepts unnumbered syllables without spaces, e.g. **lvcha**.
 2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) focuses lookup. Search returns up to 64 ranked matches.
 3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
 4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.
@@ -32,6 +32,8 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 [Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, system-wide selection, pronunciation audio, or MDX import.
 
 ## Credits
+
+- English headwords: 29,154 entries selected from [ECDICT](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a), under the [MIT license](data/ECDICT-LICENSE). To regenerate the subset, run `python3 tools/prepare_ecdict.py ecdict.csv > data/ecdict.tsv` using that revision.
 
 - Toolbar and navigation glyphs: Lucide, bundled from the GPUI fork. See `assets/icons/LICENSE`. Bilingual example sentences are original to Leafdict and currently cover a small selection of entries.
 
