@@ -2,14 +2,39 @@ use crate::{
     article,
     lexicon::{Entry, Source},
 };
-use mdictlib::{Limits, MddFile, MdxFile, OpenOptions};
+use mdictlib::{MddFile, MdxFile};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+mod linked;
+pub use linked::install;
 #[cfg(test)]
 mod tests;
 use std::{
     fs, io,
     path::{Path, PathBuf},
 };
+
+const ARTICLE_MIB: usize = 16;
+const ARTICLE_BYTES: usize = ARTICLE_MIB << 20;
+
+fn article_too_large() -> io::Error {
+    invalid(format!(
+        "An MDX article exceeds {ARTICLE_MIB} MiB after decoding or combining definitions"
+    ))
+}
+
+fn record_error(err: mdictlib::Error, kind: &str) -> io::Error {
+    match err {
+        mdictlib::Error::LimitExceeded {
+            limit: "materialized_record_bytes",
+            max,
+            ..
+        } => invalid(format!(
+            "One {kind} needs more than {} MiB to decode",
+            max >> 20
+        )),
+        err => invalid(err),
+    }
+}
 
 fn invalid(err: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, err.to_string())
@@ -98,6 +123,9 @@ fn expand_markers<'a>(
     html: &'a str,
     styles: &Markers<'_>,
 ) -> io::Result<std::borrow::Cow<'a, str>> {
+    if html.len() > ARTICLE_BYTES {
+        return Err(article_too_large());
+    }
     if styles.is_empty() || !html.contains('\x60') {
         return Ok(html.into());
     }
@@ -119,14 +147,14 @@ fn expand_markers<'a>(
             result.push('\x60');
             remaining = tail;
         }
-        if result.len() > 1 << 20 {
-            return Err(invalid("Expanded MDX entry exceeds 1 MiB"));
+        if result.len() > ARTICLE_BYTES {
+            return Err(article_too_large());
         }
     }
     result.push_str(remaining);
     result.push_str(close);
-    if result.len() > 1 << 20 {
-        return Err(invalid("Expanded MDX entry exceeds 1 MiB"));
+    if result.len() > ARTICLE_BYTES {
+        return Err(article_too_large());
     }
     Ok(result.into())
 }
@@ -134,7 +162,11 @@ fn expand_markers<'a>(
 pub fn load(path: &Path, name: &str) -> io::Result<Vec<Entry>> {
     let conn = db(path)?;
     let mut query = conn
-        .prepare("SELECT word, preview FROM entries ORDER BY word")
+        .prepare(if linked::is_linked(&conn)? {
+            "SELECT DISTINCT word, '' FROM entries ORDER BY word"
+        } else {
+            "SELECT word, preview FROM entries ORDER BY word"
+        })
         .map_err(invalid)?;
     let source = Source::Imported(name.into());
     let rows = query
@@ -147,122 +179,49 @@ pub fn load(path: &Path, name: &str) -> io::Result<Vec<Entry>> {
     rows.collect::<Result<_, _>>().map_err(invalid)
 }
 
-pub fn install(path: &Path, dir: &Path, name: &str) -> io::Result<(String, Vec<Entry>)> {
-    let opts =
-        OpenOptions::new().with_limits(Limits::new().with_materialized_record_bytes(1 << 20));
-    let book = MdxFile::open_with_options(path, &opts).map_err(invalid)?;
-    let styles = marker_styles(book.header().attribute("StyleSheet").unwrap_or(""));
-    if book.is_empty() || book.len() > 300_000 {
-        return Err(invalid("Expected 1–300,000 MDX entries"));
-    }
-    fs::create_dir_all(dir)?;
-    let temp = tempfile::NamedTempFile::new_in(dir)?;
-    let mut conn = Connection::open(temp.path()).map_err(invalid)?;
-    conn.execute_batch(
-        "CREATE TABLE entries(word TEXT PRIMARY KEY, html TEXT NOT NULL, preview TEXT NOT NULL);
-        CREATE TABLE media(key TEXT PRIMARY KEY, data BLOB NOT NULL);",
-    )
-    .map_err(invalid)?;
-    let tx = conn.transaction().map_err(invalid)?;
-    let mut total = 0usize;
-    let mut previews = 0usize;
-    {
-        let mut add = tx.prepare("INSERT INTO entries VALUES (?1,?2,?3) ON CONFLICT(word) DO UPDATE SET html=html||'<br>'||excluded.html, preview=preview||char(10)||excluded.preview WHERE length(CAST(html AS BLOB))+length(CAST(excluded.html AS BLOB))+4 <= 1048576").map_err(invalid)?;
-        for item in book.entries() {
-            let item = item.map_err(invalid)?;
-            let word = item.key().trim();
-            let html = item.text().trim_end_matches('\0');
-            if word.is_empty() || word.len() > 1024 || word.chars().any(char::is_control) {
-                continue;
-            }
-            let html = expand_markers(html, &styles)?;
-            total += html.len();
-            let preview = if let Some(target) = html.trim().strip_prefix("@@@LINK=") {
-                format!("See {}", target.trim())
-            } else {
-                article::plain(&html)
-            };
-            previews += word.len() + preview.len();
-            if total > 1024 << 20 || previews > 96 << 20 {
-                return Err(invalid("MDX text exceeds import limit"));
-            }
-            if add.execute(params![word, html, preview]).map_err(invalid)? == 0 {
-                return Err(invalid("Combined entry exceeds 1 MiB"));
-            }
-        }
-    }
-    let opts =
-        OpenOptions::new().with_limits(Limits::new().with_materialized_record_bytes(32 << 20));
-    let mut media_bytes = 0u64;
-    let mut media_count = 0u64;
-    for path in companions(path)? {
-        let media = MddFile::open_with_options(path, &opts).map_err(invalid)?;
-        media_count += media.len();
-        if media_count > 500_000 {
-            return Err(invalid("Too many MDD resources"));
-        }
-        let mut add = tx
-            .prepare("INSERT OR IGNORE INTO media VALUES (?1,?2)")
-            .map_err(invalid)?;
-        for resource in media.resources() {
-            let resource = resource.map_err(invalid)?;
-            media_bytes += resource.bytes().len() as u64;
-            if media_bytes > 4 << 30 {
-                return Err(invalid("MDD resources exceed 4 GiB"));
-            }
-            if let Some(key) = resource_key(resource.key()) {
-                add.execute(params![key, resource.bytes()])
-                    .map_err(invalid)?;
-            }
-        }
-    }
-    let css = path.with_extension("css");
-    if fs::symlink_metadata(&css).is_ok_and(|meta| meta.is_file() && meta.len() <= 128 << 10)
-        && let Some(key) = css
-            .file_name()
-            .and_then(|n| n.to_str())
-            .and_then(resource_key)
-    {
-        use std::io::Read;
-        let mut bytes = Vec::new();
-        fs::File::open(&css)?
-            .take((128 << 10) + 1)
-            .read_to_end(&mut bytes)?;
-        if bytes.len() <= 128 << 10 {
-            tx.execute(
-                "INSERT OR IGNORE INTO media VALUES (?1,?2)",
-                params![key, bytes],
-            )
-            .map_err(invalid)?;
-        }
-    }
-    tx.commit().map_err(invalid)?;
-    drop(conn);
-    let entries = load(temp.path(), name)?;
-    if entries.is_empty() {
-        return Err(invalid("No usable headwords"));
-    }
-    temp.persist(dir.join(format!("{name}.sqlite")))?;
-    Ok((name.into(), entries))
-}
-
 pub fn read_article(path: &Path, word: &str) -> io::Result<article::Article> {
     let conn = db(path)?;
+    let mut linked = linked::is_linked(&conn)?
+        .then(|| linked::Reader::open(&conn))
+        .transpose()?;
+    let html = resolve(&conn, linked.as_ref(), word)?;
+    article::parse(&html, |key, limit| match &mut linked {
+        Some(reader) => reader.resource(key, limit).ok().flatten(),
+        None => resource(&conn, key, limit),
+    })
+}
+
+pub fn preview(path: &Path, word: &str) -> io::Result<String> {
+    let conn = db(path)?;
+    let linked = linked::is_linked(&conn)?
+        .then(|| linked::Reader::open(&conn))
+        .transpose()?;
+    Ok(article::plain(&resolve(&conn, linked.as_ref(), word)?))
+}
+
+fn resolve(
+    conn: &Connection,
+    linked: Option<&linked::Reader<'_>>,
+    word: &str,
+) -> io::Result<String> {
     let mut key = word.to_string();
     let mut visited = std::collections::HashSet::new();
     for _ in 0..16 {
         if !visited.insert(key.clone()) {
             break;
         }
-        let html: String = conn
-            .query_row("SELECT html FROM entries WHERE word=?1", [&key], |row| {
+        let html: String = if let Some(reader) = linked {
+            reader.html(&key)?
+        } else {
+            conn.query_row("SELECT html FROM entries WHERE word=?1", [&key], |row| {
                 row.get(0)
             })
-            .map_err(invalid)?;
+            .map_err(invalid)?
+        };
         if let Some(next) = html.trim().strip_prefix("@@@LINK=") {
             key = next.trim().into();
         } else {
-            return article::parse(&html, |key, limit| resource(&conn, key, limit));
+            return Ok(html);
         }
     }
     Err(invalid("Circular or overly deep MDX redirect"))
@@ -280,6 +239,11 @@ fn resource(conn: &Connection, key: &str, limit: usize) -> Option<Vec<u8>> {
 }
 
 pub fn recording(path: &Path, key: &str) -> io::Result<Vec<u8>> {
-    resource(&db(path)?, key, 32 << 20)
-        .ok_or_else(|| invalid("Recording not found in this dictionary's MDD"))
+    let conn = db(path)?;
+    if linked::is_linked(&conn)? {
+        linked::Reader::open(&conn)?.resource(key, 32 << 20)?
+    } else {
+        resource(&conn, key, 32 << 20)
+    }
+    .ok_or_else(|| invalid("Recording not found in this dictionary's MDD"))
 }

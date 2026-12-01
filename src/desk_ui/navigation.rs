@@ -12,8 +12,29 @@ pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
 });
 
 impl Desk {
-    pub(super) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
-        self.navigate(page, cx);
+    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_page(Page::Search, window, cx);
+        self.field.update(cx, |field, cx| field.select_contents(cx));
+    }
+    pub(crate) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if page != self.page {
+            if self.page == Page::Search {
+                self.last_lookup = self
+                    .hits
+                    .get(self.cursor)
+                    .map(|id| self.lex.0[*id].key.clone());
+            }
+            self.navigate(page, cx);
+            if page == Page::Search
+                && let Some(id) = self.last_lookup.as_ref().and_then(|key| self.ids.get(key))
+                && let Some(index) = self.hits.iter().position(|hit| hit == id)
+            {
+                self.cursor = index;
+                self.list_scroll.scroll_to_item(index);
+            }
+        } else {
+            self.finish_note(cx);
+        }
         if page == Page::Search {
             window.focus(&self.field.read(cx).focus_handle(cx), cx);
         } else {
@@ -21,18 +42,15 @@ impl Desk {
         }
     }
 
-    pub(super) fn command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let focused = self.field.read(cx).focus_handle(cx).is_focused(window);
+    fn result_steps(&self, cx: &mut Context<Self>) -> Div {
         let mut arrows = div().flex().items_center();
         for (forward, id) in [(false, "previous"), (true, "next")] {
-            let enabled = matches!(self.page, Page::Search | Page::History | Page::Saved)
-                && !self.hits.is_empty()
-                && if forward {
-                    self.cursor + 1 < self.hits.len()
-                } else {
-                    self.cursor > 0
-                };
-            let color = if enabled { INK } else { 0xa7a7a7 };
+            let enabled = if forward {
+                self.cursor + 1 < self.hits.len()
+            } else {
+                self.cursor > 0
+            };
+            let color = if enabled { RAIL_TEXT } else { 0x909090 };
             arrows = arrows.child(
                 div()
                     .id(id)
@@ -42,8 +60,21 @@ impl Desk {
                     .flex()
                     .items_center()
                     .justify_center()
+                    .help(
+                        if forward {
+                            "Next result"
+                        } else {
+                            "Previous result"
+                        },
+                        if enabled {
+                            "Open the adjacent entry in this list."
+                        } else {
+                            "No more entries in this direction."
+                        },
+                        Some(if forward { "↓" } else { "↑" }),
+                    )
                     .when(enabled, |b| {
-                        b.hover(|s| s.bg(rgb(0xdedede))).on_click(cx.listener(
+                        b.hover(|s| s.bg(rgba(0xffffff26))).on_click(cx.listener(
                             move |desk, _, _, cx| {
                                 desk.select(
                                     if forward {
@@ -57,13 +88,19 @@ impl Desk {
                         ))
                     })
                     .child(if forward {
-                        icon!("chevron-right", 14., color)
+                        icon!("chevron-down", 14., color)
                     } else {
-                        icon!("chevron-left", 14., color)
+                        icon!("chevron-up", 14., color)
                     }),
             );
         }
+        arrows
+    }
+
+    pub(super) fn command_bar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+        let focused = self.field.read(cx).focus_handle(cx).is_focused(window);
         let search = div()
+            .id("dictionary-search")
             .h(px(29.))
             .min_w_0()
             .w(px(405.))
@@ -77,24 +114,57 @@ impl Desk {
             .border_color(rgb(if focused { 0x666666 } else { 0xb8b8b8 }))
             .bg(rgb(0xffffff))
             .child(icon!("search", 14., MUTED))
-            .child(self.field.clone())
-            .when(!self.field.read(cx).query().is_empty(), |b| {
-                b.child(
-                    div()
-                        .id("clear-search")
-                        .size(px(17.))
-                        .rounded_sm()
-                        .text_center()
-                        .text_color(rgb(MUTED))
-                        .hover(|s| s.bg(rgb(INDEX)))
-                        .child("×")
-                        .on_click(cx.listener(|desk, _, window, cx| {
-                            desk.field
-                                .update(cx, |f, cx| f.set_value(String::new(), cx));
-                            desk.show_page(Page::Search, window, cx);
-                        })),
-                )
-            });
+            .when(self.page == Page::Search, |field| {
+                field.child(self.field.clone())
+            })
+            .when(self.page != Page::Search, |field| {
+                field
+                    .role(Role::Button)
+                    .aria_label("Search dictionary")
+                    .cursor(CursorStyle::IBeam)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(MUTED))
+                            .child("Search dictionary…"),
+                    )
+                    .child(div().text_xs().text_color(rgb(MUTED)).child(
+                        if cfg!(target_os = "macos") {
+                            "⌘K"
+                        } else {
+                            "Ctrl K"
+                        },
+                    ))
+                    .on_click(cx.listener(|desk, _, window, cx| desk.focus_search(window, cx)))
+            })
+            .when(
+                self.page == Page::Search && !self.field.read(cx).query().is_empty(),
+                |b| {
+                    b.child(
+                        div()
+                            .id("clear-search")
+                            .help(
+                                "Clear search",
+                                "Clear the search field and return to the word index.",
+                                None,
+                            )
+                            .size(px(17.))
+                            .rounded_sm()
+                            .text_center()
+                            .text_color(rgb(MUTED))
+                            .hover(|s| s.bg(rgb(INDEX)))
+                            .child("×")
+                            .on_click(cx.listener(|desk, _, window, cx| {
+                                desk.field
+                                    .update(cx, |f, cx| f.set_value(String::new(), cx));
+                                desk.navigate(Page::Search, cx);
+                                window.focus(&desk.field.read(cx).focus_handle(cx), cx);
+                            })),
+                    )
+                },
+            );
         div()
             .h_full()
             .px_2()
@@ -103,21 +173,8 @@ impl Desk {
             .flex()
             .items_center()
             .gap_2()
-            .child(arrows)
-            .child(div().h(px(18.)).w(px(1.)).bg(rgb(LINE)))
             .child(search)
             .child(chrome::drag_area(window, cx).flex_1().min_w(px(4.)))
-            .child(
-                button("clipboard-lookup")
-                    .child(icon!("copy", 12., MUTED))
-                    .aria_label("Look up clipboard")
-                    .when(window.viewport_size().width >= px(780.), |b| {
-                        b.child("Clipboard")
-                    })
-                    .on_click(cx.listener(|desk, _, window, cx| {
-                        desk.open_request(quick_lookup::Request::Clipboard, window, cx)
-                    })),
-            )
     }
 
     pub(super) fn sidebar_width(&self, window: &Window) -> Pixels {
@@ -151,6 +208,7 @@ impl Desk {
                 Page::Review => icon!("layers", 15., tint),
                 Page::History => icon!("clock", 15., tint),
                 Page::Dictionaries => icon!("book-open", 15., tint),
+                Page::Settings => unreachable!(),
             };
             rail = rail.child(
                 div()
@@ -177,8 +235,30 @@ impl Desk {
         }
         if matches!(self.page, Page::Search | Page::Saved | Page::History) {
             rail = rail.child(self.index(cx));
+        } else {
+            rail = rail.child(div().flex_1());
         }
-        rail
+        rail.child(
+            div().border_t_1().border_color(rgb(RAIL_LINE)).p_1().child(
+                div()
+                    .id("settings")
+                    .role(Role::Button)
+                    .aria_label("Settings")
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .h(px(30.))
+                    .rounded(px(5.))
+                    .when(self.page == Page::Settings, |row| row.bg(rgba(0xffffff28)))
+                    .hover(|s| s.bg(rgba(0xffffff20)))
+                    .child(icon!("sliders", 15., RAIL_TEXT))
+                    .child("Settings")
+                    .on_click(cx.listener(|desk, _, window, cx| {
+                        desk.show_page(Page::Settings, window, cx)
+                    })),
+            ),
+        )
     }
 
     fn index(&self, cx: &mut Context<Self>) -> Div {
@@ -186,12 +266,17 @@ impl Desk {
             Page::History => "Recent lookups",
             Page::Saved => "Saved words",
             _ if self.field.read(cx).query().is_empty() => "Word index",
+            _ if self.hits.len() == 64 => "Top matches",
             _ => "Matches",
         };
+        let previews = self.page == Page::Search
+            && self.hits.len() > 1
+            && !self.field.read(cx).query().trim().is_empty();
         let mut list = div()
             .id("matches")
             .track_scroll(&self.list_scroll)
             .overflow_y_scroll()
+            .scrollbar_color(rgb(RAIL_MUTED))
             .flex_1()
             .min_h_0();
         for (position, &id) in self.hits.iter().enumerate() {
@@ -202,43 +287,65 @@ impl Desk {
                     .id(("match", position))
                     .mx(px(6.))
                     .rounded(px(4.))
-                    .h(px(25.))
+                    .h(px(if previews { 42. } else { 25. }))
                     .px_2()
                     .flex()
-                    .items_center()
-                    .gap_2()
+                    .flex_col()
+                    .justify_center()
                     .when(selected, |row| {
                         row.bg(rgba(0xffffff26)).font_weight(FontWeight::SEMIBOLD)
                     })
                     .when(!selected, |row| row.hover(|s| s.bg(rgba(0xffffff14))))
-                    .child(div().truncate().min_w_0().child(entry.headword.clone()))
                     .child(
                         div()
-                            .text_size(px(11.))
-                            .truncate()
-                            .min_w_0()
-                            .text_color(rgb(if selected { 0xf8f8f8 } else { RAIL_MUTED }))
-                            .child(entry.pronunciation()),
+                            .flex()
+                            .gap_2()
+                            .items_center()
+                            .child(div().truncate().min_w_0().child(entry.headword.clone()))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .truncate()
+                                    .min_w_0()
+                                    .text_color(rgb(if selected { 0xf8f8f8 } else { RAIL_MUTED }))
+                                    .child(entry.pronunciation()),
+                            ),
                     )
+                    .when(previews, |row| {
+                        let meaning = entry
+                            .definitions()
+                            .find(|sense| !sense.trim().is_empty())
+                            .unwrap_or("");
+                        let gloss = if meaning.starts_with("@@@LINK=") || meaning.is_empty() {
+                            entry.source.title()
+                        } else {
+                            meaning
+                        };
+                        row.child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.))
+                                .line_height(px(15.))
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(rgb(RAIL_MUTED))
+                                .child(gloss.chars().take(100).collect::<String>()),
+                        )
+                    })
                     .on_click(cx.listener(move |desk, _, _, cx| desk.select(position, cx))),
             );
-            if selected {
+            if selected && (self.page != Page::Review || self.revealed) {
                 let has_forms =
                     entry.source == lexicon::Source::Cedict || entry.forms().next().is_some();
-                for (section, caption) in SECTIONS.iter().enumerate() {
-                    if section == 1 && !has_forms || section == 2 && examples(entry).is_empty() {
-                        continue;
-                    }
-                    let caption = if section == 0 {
-                        entry.source.title()
-                    } else {
-                        caption
-                    };
-                    let target = if section == 2 && !has_forms {
-                        2
-                    } else {
-                        section + 1
-                    };
+                let has_examples = !examples(entry).is_empty();
+                let visible = [has_forms || has_examples, has_forms, has_examples];
+                for (offset, (section, caption)) in SECTIONS
+                    .iter()
+                    .copied()
+                    .enumerate()
+                    .filter(|(section, _)| visible[*section])
+                    .enumerate()
+                {
+                    let target = offset + 1;
                     group = group.child(
                         div()
                             .id(("jump", section))
@@ -282,7 +389,14 @@ impl Desk {
                     .text_size(px(11.))
                     .text_color(rgb(RAIL_MUTED))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(self.hits.len().to_string()),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .child(self.hits.len().to_string())
+                            .when(self.hits.len() > 1, |row| row.child(self.result_steps(cx))),
+                    ),
             )
             .child(list)
             .when(self.page == Page::Saved && !self.hits.is_empty(), |rail| {
@@ -300,11 +414,7 @@ impl Desk {
                                 .child("Copy word book as TSV")
                                 .hover(|s| s.text_color(rgb(0xffffff)))
                                 .on_click(cx.listener(|desk, _, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        import::export(desk.hits.iter().map(|&id| &desk.lex.0[id])),
-                                    ));
-                                    desk.notice = Some("Word book copied as TSV".into());
-                                    cx.notify();
+                                    desk.copy_word_book(cx);
                                 })),
                         ),
                 )

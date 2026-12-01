@@ -3,6 +3,9 @@ use std::{
     process::{Command, Stdio},
 };
 
+mod recordings;
+pub use recordings::RecordingPlayer;
+
 pub fn mandarin(word: &str) -> bool {
     word.chars()
         .any(|ch| matches!(ch as u32, 0x3400..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x323af))
@@ -87,32 +90,6 @@ $voice.Speak([Console]::In.ReadToEnd())
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn voice_command(_: bool) -> io::Result<Command> {
     Err(io::Error::other("No speech backend on this platform"))
-}
-
-pub fn play_recording(data: &[u8]) -> Result<(), String> {
-    use soloud::{AudioExt, LoadExt, Soloud, audio::WavStream};
-    let mut clip = WavStream::default();
-    clip.load_mem(data)
-        .map_err(|err| format!("Unsupported or damaged recording: {err}"))?;
-    let duration = clip.length();
-    if !duration.is_finite() || !(0.0..=120.0).contains(&duration) || duration == 0.0 {
-        return Err("Recording is empty or exceeds two minutes".into());
-    }
-    let output = Soloud::default().map_err(|err| format!("No audio output: {err}"))?;
-    let voice = output.play(&clip);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(duration + 3.);
-    let mut result = Ok(());
-    while output.is_valid_voice_handle(voice) {
-        if std::time::Instant::now() > deadline {
-            output.stop(voice);
-            result = Err("Recording playback timed out".into());
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(25));
-    }
-    drop(clip);
-    unsafe { Soloud::delete(output) };
-    result
 }
 
 #[cfg(test)]

@@ -2,11 +2,7 @@ use super::*;
 
 const ACTION_INK: u32 = 0x494949;
 const INDEX: u32 = 0xf2f2f2;
-const SECTIONS: [&str; 3] = [
-    "Chinese–English Dictionary",
-    "Word forms",
-    "Example sentences",
-];
+const SECTIONS: [&str; 3] = ["Definitions", "Word forms", "Example sentences"];
 
 macro_rules! icon {
     ($name:literal, $size:expr, $color:expr) => {
@@ -27,7 +23,9 @@ macro_rules! icon {
 }
 
 mod chrome;
+mod help;
 mod navigation;
+use help::ControlHelp;
 
 fn heading_font() -> &'static str {
     if cfg!(target_os = "linux") {
@@ -40,6 +38,7 @@ fn heading_font() -> &'static str {
 pub(super) fn button(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
+        .role(Role::Button)
         .flex()
         .items_center()
         .justify_center()
@@ -116,6 +115,42 @@ fn examples(entry: &lexicon::Entry) -> &'static [(&'static str, &'static str)] {
 }
 
 impl Desk {
+    fn copy_entry(&mut self, cx: &mut Context<Self>) {
+        let Some(&id) = self.hits.get(self.cursor) else {
+            return;
+        };
+        let entry = &self.lex.0[id];
+        let definition = if mdict::is_book(entry.source.title()) {
+            let Some((_, article)) = self
+                .rich
+                .as_ref()
+                .filter(|(key, article)| key == &entry.key && article.ready())
+            else {
+                return;
+            };
+            article.plain_text()
+        } else {
+            entry.definitions().collect::<Vec<_>>().join("; ")
+        };
+        let heading = format!("{} {}", entry.headword, entry.pronunciation());
+        cx.write_to_clipboard(ClipboardItem::new_string(format!(
+            "{}\n{}\n— {}",
+            heading.trim_end(),
+            definition,
+            entry.citation()
+        )));
+        let reset = cx.spawn(async move |desk, cx| {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(2))
+                .await;
+            let _ = desk.update(cx, |desk, cx| {
+                desk.copied_entry = None;
+                cx.notify();
+            });
+        });
+        self.copied_entry = Some((id, reset));
+        cx.notify();
+    }
     fn section(&self, index: usize, title: &str, content: Div, cx: &mut Context<Self>) -> Div {
         let open = self.expanded[index];
         div()
@@ -154,10 +189,32 @@ impl Desk {
         let rating = self.library.rating(key);
         let note = self.library.note(key);
         let mut stars = div().flex().items_center().gap(px(2.));
-        for level in 1..=5_u8 {
+        let levels = [
+            "New",
+            "Learning",
+            "Getting familiar",
+            "Confident",
+            "Mastered",
+        ];
+        for (index, label) in levels.iter().enumerate() {
+            let level = index as u8 + 1;
             stars = stars.child(
                 div()
                     .id(("rating", level as usize))
+                    .help(
+                        label,
+                        if level == rating {
+                            "Clear this familiarity rating."
+                        } else {
+                            "Set how well you know this word."
+                        },
+                        None,
+                    )
+                    .aria_toggled(if rating == level {
+                        Toggled::True
+                    } else {
+                        Toggled::False
+                    })
                     .cursor_pointer()
                     .text_size(px(19.))
                     .text_color(rgb(if level <= rating { 0xa86916 } else { 0x929292 }))
@@ -184,14 +241,15 @@ impl Desk {
                 .gap_2()
                 .child(div().text_xs().text_color(rgb(MUTED)).child("Familiarity"))
                 .child(stars)
-                .child(div().text_xs().text_color(rgb(MUTED)).child(match rating {
-                    1 => "New",
-                    2 => "Learning",
-                    3 => "Getting familiar",
-                    4 => "Confident",
-                    5 => "Mastered",
-                    _ => "Unrated",
-                }))
+                .child(
+                    div().text_xs().text_color(rgb(MUTED)).child(
+                        rating
+                            .checked_sub(1)
+                            .and_then(|i| levels.get(i as usize))
+                            .copied()
+                            .unwrap_or("Unrated"),
+                    ),
+                )
                 .when(self.page != Page::Review && editing.is_none(), |row| {
                     row.child(
                         button("edit-note")
@@ -301,6 +359,58 @@ impl Desk {
         Some(pending)
     }
 
+    fn review_controls(&self, id: usize, cx: &mut Context<Self>) -> Div {
+        let mut bar = div()
+            .px_4()
+            .py_2()
+            .flex_none()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_end()
+            .gap_2()
+            .border_t_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(0xf8f8f8));
+        let keycap = |key: &'static str| {
+            div()
+                .ml_1()
+                .px_1()
+                .rounded(px(3.))
+                .bg(rgba(0x88888838))
+                .text_size(px(11.))
+                .child(key)
+        };
+        if !self.revealed || !self.due_only {
+            return bar.child(
+                primary_button("advance-card")
+                    .child(if self.revealed {
+                        "Next card"
+                    } else {
+                        "Show answer"
+                    })
+                    .child(keycap("Enter"))
+                    .on_click(cx.listener(|desk, _, _, cx| desk.advance_card(cx))),
+            );
+        }
+        let days = self.library.remembered_days(&self.lex.0[id].key);
+        bar = bar.child(
+            button("again")
+                .child("Again · 10 min")
+                .child(keycap("1"))
+                .on_click(cx.listener(|desk, _, _, cx| desk.grade(false, cx))),
+        );
+        bar.child(
+            primary_button("remembered")
+                .child(format!(
+                    "Remembered · {days} {}",
+                    if days == 1 { "day" } else { "days" }
+                ))
+                .child(keycap("2"))
+                .on_click(cx.listener(|desk, _, _, cx| desk.grade(true, cx))),
+        )
+    }
+
     fn reading_pane(&mut self, cx: &mut Context<Self>) -> Div {
         let review = self.page == Page::Review;
         let rich = if !review || self.revealed {
@@ -317,6 +427,7 @@ impl Desk {
             .id("article")
             .track_scroll(&self.article_scroll)
             .overflow_y_scroll()
+            .scrollbar_color(rgb(MUTED))
             .flex_1()
             .min_h_0()
             .bg(rgb(0xffffff));
@@ -328,11 +439,6 @@ impl Desk {
                 div()
                     .px_5()
                     .pt_5()
-                    .child(div().text_sm().text_color(rgb(MUTED)).child(format!(
-                        "Flashcard {} of {}",
-                        self.cursor + 1,
-                        self.hits.len()
-                    )))
                     .child(
                         div()
                             .mt_3()
@@ -349,19 +455,6 @@ impl Desk {
                             .text_sm()
                             .text_color(rgb(MUTED))
                             .child("Recall the pronunciation and meaning."),
-                    )
-                    .child(
-                        div()
-                            .mt_4()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                primary_button("reveal")
-                                    .child("Show answer")
-                                    .on_click(cx.listener(|desk, _, _, cx| desk.advance_card(cx))),
-                            )
-                            .child(div().text_xs().text_color(rgb(MUTED)).child("Enter")),
                     ),
             );
         } else if let Some(entry) = entry {
@@ -371,11 +464,26 @@ impl Desk {
                 .iter()
                 .any(|key| key.as_str() == entry.key.as_str());
             let reading = entry.pronunciation();
+            let copy_ready = !mdict::is_book(entry.source.title())
+                || rich.as_ref().is_some_and(|article| article.ready());
+            let just_copied = self
+                .copied_entry
+                .as_ref()
+                .is_some_and(|(id, _)| *id == self.hits[self.cursor]);
             let mut tools = div().flex().items_center().gap_2();
             if !review {
                 tools = tools
                     .child(
                         button("save-entry")
+                            .help(
+                                if saved { "Unsave word" } else { "Save word" },
+                                if saved {
+                                    "Remove this word from your word book and flashcards."
+                                } else {
+                                    "Add this word to your word book and flashcards."
+                                },
+                                None,
+                            )
                             .when(saved, |btn| {
                                 btn.bg(rgb(0xe9e9e9)).border_color(rgb(0x9f9f9f))
                             })
@@ -384,48 +492,32 @@ impl Desk {
                                 13.,
                                 if saved { 0xbb822b } else { ACTION_INK }
                             ))
-                            .child(if saved {
-                                "Saved · remove"
-                            } else {
-                                "Save word"
-                            })
+                            .child(if saved { "Unsave word" } else { "Save word" })
                             .on_click(cx.listener(|desk, _, _, cx| desk.toggle(cx))),
                     )
                     .child(
                         button("copy-entry")
+                            .min_w(px(88.))
+                            .help(
+                                "Copy entry",
+                                if copy_ready {
+                                    "Copy the word, definition, and source as plain text."
+                                } else {
+                                    "The entry text is not available yet."
+                                },
+                                None,
+                            )
                             .child(icon!("copy", 13., MUTED))
-                            .child("Copy")
-                            .on_click(cx.listener(|desk, _, _, cx| {
-                                let entry = &desk.lex.0[desk.hits[desk.cursor]];
-                                cx.write_to_clipboard(ClipboardItem::new_string(format!(
-                                    "{} {}\n{}\n— {}",
-                                    entry.headword,
-                                    entry.pronunciation(),
-                                    entry.definitions().collect::<Vec<_>>().join("; "),
-                                    entry.citation()
-                                )));
-                                desk.notice = Some("Entry copied to clipboard".into());
-                                cx.notify();
-                            })),
+                            .child(if just_copied {
+                                "Copied ✓"
+                            } else {
+                                "Copy entry"
+                            })
+                            .when(!copy_ready, |button| button.opacity(0.5))
+                            .when(copy_ready, |button| {
+                                button.on_click(cx.listener(|desk, _, _, cx| desk.copy_entry(cx)))
+                            }),
                     );
-            } else if self.due_only {
-                tools = tools
-                    .child(
-                        button("again")
-                            .child("Again · 10 min")
-                            .on_click(cx.listener(|desk, _, _, cx| desk.grade(false, cx))),
-                    )
-                    .child(
-                        primary_button("remembered")
-                            .child("Remembered ✓")
-                            .on_click(cx.listener(|desk, _, _, cx| desk.grade(true, cx))),
-                    );
-            } else {
-                tools = tools.child(
-                    primary_button("next-card")
-                        .child("Next card →")
-                        .on_click(cx.listener(|desk, _, _, cx| desk.advance_card(cx))),
-                );
             }
             body = body.child(
                 div()
@@ -450,7 +542,7 @@ impl Desk {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child(entry.headword.clone()),
                             )
-                            .child(tools),
+                            .when(!review, |row| row.child(tools)),
                     )
                     .child(
                         div()
@@ -462,13 +554,22 @@ impl Desk {
                             .text_color(rgb(ACTION_INK))
                             .child(
                                 button("listen")
+                                    .help(
+                                        "Play pronunciation",
+                                        if first_sound.is_some() {
+                                            "Hear the recording from this dictionary."
+                                        } else {
+                                            "Hear this headword read aloud by your device."
+                                        },
+                                        None,
+                                    )
                                     .child(icon!("volume-2", 13., ACTION_INK))
                                     .child(if self.speaking {
                                         "Playing…"
                                     } else if first_sound.is_some() {
                                         "Play recording"
                                     } else {
-                                        "Listen"
+                                        "Pronounce"
                                     })
                                     .on_click(cx.listener(move |desk, _, _, cx| {
                                         desk.pronounce(first_sound.clone(), cx)
@@ -482,9 +583,14 @@ impl Desk {
             if let Some(article) = rich {
                 for (index, block) in article.0.iter().enumerate() {
                     meanings = match block {
-                        article::Block::Text(text, runs) => meanings.child(div().mb_1().child(
-                            StyledText::new(text.clone()).with_highlights(runs.iter().cloned()),
-                        )),
+                        article::Block::Notice(text) => {
+                            meanings.child(div().text_color(rgb(MUTED)).child(text.clone()))
+                        }
+                        article::Block::Text(text, runs) => {
+                            meanings.child(div().mb_1().line_height(px(21.)).child(
+                                StyledText::new(text.clone()).with_highlights(runs.iter().cloned()),
+                            ))
+                        }
                         article::Block::Picture(image, width, height) => meanings.child(
                             div().my_1().child(
                                 img(image.clone())
@@ -554,7 +660,7 @@ impl Desk {
                         .py(px(2.))
                         .child(
                             div()
-                                .w(px(118.))
+                                .w(px(140.))
                                 .flex_none()
                                 .text_sm()
                                 .text_color(rgb(MUTED))
@@ -563,12 +669,16 @@ impl Desk {
                         .child(div().child(value.to_string())),
                 );
             }
+            let samples = examples(entry);
             body = body
-                .child(self.section(0, entry.source.title(), meanings, cx))
+                .child(if has_forms || !samples.is_empty() {
+                    self.section(0, SECTIONS[0], meanings, cx)
+                } else {
+                    meanings.mx_5()
+                })
                 .when(has_forms, |body| {
                     body.child(self.section(1, SECTIONS[1], forms, cx))
                 });
-            let samples = examples(entry);
             if !samples.is_empty() {
                 let mut sentences = div().pt_2();
                 for &(chinese, english) in samples {
@@ -589,22 +699,18 @@ impl Desk {
                 }
                 body = body.child(self.section(2, SECTIONS[2], sentences, cx));
             }
+            body = body.child(
+                div()
+                    .mx_5()
+                    .my_3()
+                    .text_size(px(11.))
+                    .text_color(rgb(MUTED))
+                    .child(format!("Source: {}", entry.citation())),
+            );
         } else if review
             && self.due_only
-            && self
-                .library
-                .saved
-                .iter()
-                .any(|key| self.ids.contains_key(key.as_str()))
+            && let Some(next) = self.next_due()
         {
-            let next = self
-                .library
-                .saved
-                .iter()
-                .filter(|key| self.ids.contains_key(key.as_str()))
-                .map(|key| self.library.due(key))
-                .min()
-                .unwrap_or(0);
             let minutes = next.saturating_sub(library::now()).div_ceil(60);
             let when = if minutes == 0 {
                 "now".into()
@@ -620,12 +726,7 @@ impl Desk {
                     .child(div().text_xl().child("All caught up"))
                     .child(div().my_2().child(format!(
                         "Next review {when}. You can still practice without changing the schedule."
-                    )))
-                    .child(
-                        button("refresh-due").child("Check due cards").on_click(
-                            cx.listener(|desk, _, _, cx| desk.navigate(Page::Review, cx)),
-                        ),
-                    ),
+                    ))),
             );
         } else {
             let (headline, detail) = match self.page {
@@ -659,8 +760,7 @@ impl Desk {
                     .when(self.page != Page::Search, |panel| {
                         panel.child(button("empty-lookup").mt_3().child("Find a word").on_click(
                             cx.listener(|desk, _, window, cx| {
-                                desk.navigate(Page::Search, cx);
-                                window.focus(&desk.field.read(cx).focus_handle(cx), cx);
+                                desk.focus_search(window, cx);
                             }),
                         ))
                     }),
@@ -669,6 +769,7 @@ impl Desk {
                 let mut row = div()
                     .px_4()
                     .flex()
+                    .flex_wrap()
                     .gap_2()
                     .items_center()
                     .child("Did you mean");
@@ -696,44 +797,166 @@ impl Desk {
         div()
             .flex_1()
             .min_w_0()
+            .min_h_0()
             .flex()
             .flex_col()
+            .when(
+                review && (!self.hits.is_empty() || self.next_due().is_some()),
+                |pane| {
+                    pane.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgb(MUTED))
+                                    .child(if self.due_only {
+                                        format!("Due review · {} remaining", self.hits.len())
+                                    } else {
+                                        format!(
+                                            "Free practice · {} of {}",
+                                            self.cursor + 1,
+                                            self.hits.len()
+                                        )
+                                    }),
+                            )
+                            .child(
+                                button("switch-practice")
+                                    .child(if self.due_only {
+                                        "Practice all"
+                                    } else {
+                                        "Review due"
+                                    })
+                                    .on_click(cx.listener(|desk, _, _, cx| {
+                                        desk.due_only = !desk.due_only;
+                                        desk.navigate(Page::Review, cx);
+                                    })),
+                            ),
+                    )
+                },
+            )
+            .child(body)
             .when(review, |pane| {
-                pane.child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .border_b_1()
-                        .border_color(rgb(LINE))
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(rgb(MUTED))
-                                .child(if self.due_only {
-                                    format!("Due review · {} remaining", self.hits.len())
-                                } else {
-                                    format!("Free practice · {} cards", self.hits.len())
-                                }),
-                        )
-                        .child(
-                            button("switch-practice")
-                                .child(if self.due_only {
-                                    "Practice all"
-                                } else {
-                                    "Review due"
-                                })
-                                .on_click(cx.listener(|desk, _, _, cx| {
-                                    desk.due_only = !desk.due_only;
-                                    desk.navigate(Page::Review, cx);
-                                })),
-                        ),
+                pane.children(
+                    self.hits
+                        .get(self.cursor)
+                        .map(|&id| self.review_controls(id, cx)),
                 )
             })
-            .child(body)
     }
+}
+
+fn settings(cx: &App) -> impl IntoElement {
+    let state = cx.global::<desktop::Desktop>();
+    let surface = if cfg!(target_os = "macos") {
+        "menu bar"
+    } else {
+        "system tray"
+    };
+    let startup = if desktop::available(cx) {
+        format!("Start quietly in the {surface} when you sign in.")
+    } else {
+        "Open the dictionary window when you sign in.".into()
+    };
+    let closing = if desktop::available(cx) {
+        format!(
+            "Closing the window leaves Leafdict in the {surface}. Choose Open Leafdict to return or Quit Leafdict to exit."
+        )
+    } else {
+        "No system tray is available on this desktop. Closing the window quits Leafdict.".into()
+    };
+    let content = div()
+        .flex()
+        .flex_col()
+        .p_5()
+        .gap_3()
+        .child(
+            div()
+                .text_size(px(21.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Settings"),
+        )
+        .child(
+            div()
+                .mt_2()
+                .pb_1()
+                .border_b_1()
+                .border_color(rgb(LINE))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Startup"),
+        )
+        .child(
+            div()
+                .id("launch-at-login")
+                .role(Role::Switch)
+                .aria_label("Launch at login")
+                .aria_toggled(state.login.into())
+                .aria_description(startup.clone())
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .py_1()
+                .child(
+                    div().flex_1().child("Launch at login").child(
+                        div()
+                            .mt_1()
+                            .text_size(px(12.))
+                            .text_color(rgb(MUTED))
+                            .child(startup),
+                    ),
+                )
+                .child(
+                    div()
+                        .w(px(32.))
+                        .h(px(19.))
+                        .p(px(2.))
+                        .flex()
+                        .items_center()
+                        .rounded(px(10.))
+                        .bg(rgb(if state.login { 0x434343 } else { 0xbababa }))
+                        .when(state.login, |switch| switch.justify_end())
+                        .child(div().size(px(15.)).rounded_full().bg(rgb(0xffffff))),
+                )
+                .on_click(|_, _, cx| {
+                    desktop::toggle(cx);
+                }),
+        )
+        .when_some(state.error.clone(), |pane, error| {
+            pane.child(
+                div()
+                    .text_color(rgb(0x994134))
+                    .child(format!("Login setting: {error}")),
+            )
+        })
+        .child(
+            div()
+                .mt_3()
+                .pb_1()
+                .border_b_1()
+                .border_color(rgb(LINE))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Window behavior"),
+        )
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(MUTED))
+                .child(closing),
+        );
+    div()
+        .id("settings-scroll")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .scrollbar_color(rgb(MUTED))
+        .child(content)
 }
 
 impl Render for Desk {
@@ -757,7 +980,12 @@ impl Render for Desk {
             .flex_col()
             .text_color(rgb(INK))
             .text_size(px(13.))
-            .key_context("Leafdict")
+            .key_context(match self.page {
+                Page::Search | Page::Saved | Page::History => "Leafdict ResultList",
+                Page::Review if self.revealed && self.due_only => "Leafdict GradeCard",
+                Page::Settings => "Leafdict DesktopSettings",
+                _ => "Leafdict",
+            })
             .track_focus(&self.focus)
             .on_action(cx.listener(|desk, _: &ShowDictionary, window, cx| {
                 desk.show_page(Page::Search, window, cx)
@@ -774,6 +1002,11 @@ impl Render for Desk {
             .on_action(cx.listener(|desk, _: &ShowDictionaries, window, cx| {
                 desk.show_page(Page::Dictionaries, window, cx)
             }))
+            .on_action(cx.listener(|desk, _: &ShowSettings, window, cx| {
+                desk.show_page(Page::Settings, window, cx)
+            }))
+            .on_action(cx.listener(|desk, _: &GradeAgain, _, cx| desk.grade(false, cx)))
+            .on_action(cx.listener(|desk, _: &GradeRemembered, _, cx| desk.grade(true, cx)))
             .on_action(cx.listener(|desk, _: &QuitLeafdict, _, cx| {
                 desk.finish_note(cx);
                 cx.quit();
@@ -810,9 +1043,7 @@ impl Render for Desk {
                 desk.open_request(quick_lookup::Request::Clipboard, window, cx)
             }))
             .on_action(cx.listener(|desk, _: &Find, window, cx| {
-                desk.navigate(Page::Search, cx);
-                window.focus(&desk.field.read(cx).focus_handle(cx), cx);
-                desk.field.update(cx, |field, cx| field.select_contents(cx));
+                desk.focus_search(window, cx);
             }))
             .on_action(cx.listener(|desk, _: &Previous, _, cx| {
                 desk.select(desk.cursor.saturating_sub(1), cx)
@@ -830,7 +1061,9 @@ impl Render for Desk {
                     desk.finish_note(cx);
                     window.focus(&desk.focus, cx);
                 } else if desk.page == Page::Dictionaries {
-                    desk.import_typed_path(cx);
+                    desk.browse_book(cx);
+                } else if desk.page == Page::Settings {
+                    desktop::toggle(cx);
                 } else if desk.page == Page::Review {
                     desk.advance_card(cx)
                 } else {
@@ -838,11 +1071,45 @@ impl Render for Desk {
                 }
             }))
             .child(self.title_bar(window, cx, radius))
+            .when_some(
+                self.search_problem
+                    .map(str::to_owned)
+                    .or_else(|| self.notice.clone())
+                    .or_else(|| self.warning.clone()),
+                |desk, message| {
+                    desk.child(
+                        div()
+                            .px_3()
+                            .py_1()
+                            .flex_none()
+                            .flex()
+                            .gap_2()
+                            .items_center()
+                            .border_b_1()
+                            .border_color(rgb(LINE))
+                            .bg(rgb(0xf6f6f6))
+                            .child(div().flex_1().text_size(px(12.)).child(message))
+                            .child(button("dismiss-message").child("Dismiss").on_click(
+                                cx.listener(|desk, _, _, cx| {
+                                    if desk.search_problem.take().is_none()
+                                        && desk.notice.take().is_none()
+                                    {
+                                        desk.warning = None;
+                                    }
+                                    cx.notify();
+                                }),
+                            )),
+                    )
+                },
+            )
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .rounded_bl(radius)
+                    .rounded_br(radius)
+                    .overflow_hidden()
                     .child(self.sidebar(window, cx))
                     .child(
                         div()
@@ -872,41 +1139,15 @@ impl Render for Desk {
                             .min_w_0()
                             .h_full()
                             .bg(rgb(0xffffff))
-                            .when(self.page != Page::Dictionaries, |pane| {
-                                pane.child(self.reading_pane(cx))
-                            })
+                            .when(self.page == Page::Settings, |pane| pane.child(settings(cx)))
+                            .when(
+                                !matches!(self.page, Page::Dictionaries | Page::Settings),
+                                |pane| pane.child(self.reading_pane(cx)),
+                            )
                             .when(self.page == Page::Dictionaries, |pane| {
                                 pane.child(self.catalog_view(cx))
                             }),
                     ),
-            )
-            .child(
-                div()
-                    .h(px(21.))
-                    .flex_none()
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .border_t_1()
-                    .border_color(rgb(LINE))
-                    .bg(rgb(0xf4f4f4))
-                    .rounded_bl(radius)
-                    .rounded_br(radius)
-                    .text_color(rgb(MUTED))
-                    .text_size(px(11.))
-                    .child(
-                        self.warning
-                            .clone()
-                            .or_else(|| self.notice.clone())
-                            .unwrap_or_else(|| {
-                                format!(
-                                    "Offline library   ·   {} entries",
-                                    grouped(self.lex.0.len())
-                                )
-                            }),
-                    )
-                    .child(format!("{} saved", self.library.saved.len())),
             )
             .children(chrome::resize_handles(window))
     }

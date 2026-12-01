@@ -20,14 +20,14 @@ fn import_reload_redirect_render_and_decode_recording() {
     let shelf = temp.path().join("shelf");
     let (name, entries) = crate::import::install(&path, &shelf).unwrap();
     assert_eq!(entries.len(), 2);
-    assert!(entries.iter().any(|e|e.senses.contains("transparent optical element") && !e.senses.contains("<img")));
-    fs::remove_file(path.with_extension("mdd")).unwrap();
-    fs::remove_file(path).unwrap();
+    assert!(entries.iter().all(|entry| entry.senses.is_empty()));
     let (entries, errors) = crate::import::load(&shelf);
     assert!(errors.is_empty());
     assert_eq!(entries.len(), 2);
     let path = shelf.join(format!("{name}.sqlite"));
     let article = read_article(&path, "optical prism").unwrap();
+    assert!(article.plain_text().contains("transparent optical element"));
+    assert!(!article.plain_text().contains("@@@LINK"));
     let heading = article
         .0
         .iter()
@@ -47,6 +47,84 @@ fn import_reload_redirect_render_and_decode_recording() {
 }
 
 #[test]
+fn multi_megabyte_record_survives_import_merge_and_lookup() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Long entries.mdx");
+    let shelf = temp.path().join("shelf");
+    let mut book = mdictlib::MdxBuilder::new();
+    let mut html = "<p>First sense</p><!--".to_owned();
+    let tail = "--><p>End of long record</p>";
+    html.push_str(&"x".repeat(2_631_812 - html.len() - tail.len()));
+    html.push_str(tail);
+    book.add_entry("example", &html).unwrap();
+    book.add_entry("example", "<p>Second sense</p>").unwrap();
+    book.finish(fs::File::create(&path).unwrap()).unwrap();
+    let (name, entries) = crate::import::install(&path, &shelf).unwrap();
+    assert_eq!(entries.len(), 1);
+    let installed = shelf.join(format!("{name}.sqlite"));
+    assert!(fs::metadata(&installed).unwrap().len() < 64 << 10);
+    assert!(
+        preview(&installed, "example")
+            .unwrap()
+            .contains("First sense")
+    );
+    let visible = read_article(&installed, "example").unwrap().plain_text();
+    for expected in ["First sense", "End of long record", "Second sense"] {
+        assert!(visible.contains(expected));
+    }
+}
+
+#[test]
+fn oversized_unopened_entry_does_not_block_other_headwords() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("Big.mdx");
+    let shelf = temp.path().join("shelf");
+    let mut book = mdictlib::MdxBuilder::new();
+    book.add_entry("huge", &"x".repeat(ARTICLE_BYTES + 1))
+        .unwrap();
+    book.add_entry("small", "Still readable").unwrap();
+    book.finish(fs::File::create(&path).unwrap()).unwrap();
+    crate::import::install(&path, &shelf).unwrap();
+    let index = shelf.join("Big.mdx.sqlite");
+    assert_eq!(preview(&index, "small").unwrap(), "Still readable");
+    assert!(read_article(&index, "huge").is_err());
+    fs::remove_file(path).unwrap();
+    assert!(
+        preview(&index, "small")
+            .unwrap_err()
+            .to_string()
+            .contains("Browse")
+    );
+}
+
+#[test]
+fn pre_linked_sqlite_copies_still_work_without_an_original() {
+    let temp = tempfile::tempdir().unwrap();
+    let index = temp.path().join("Previous.mdx.sqlite");
+    db_fixture(&index);
+    assert_eq!(
+        load(&index, "Previous.mdx").unwrap()[0].senses.as_str(),
+        "old preview"
+    );
+    assert_eq!(
+        read_article(&index, "test").unwrap().plain_text(),
+        "old article"
+    );
+    assert_eq!(recording(&index, "clip").unwrap(), b"abc");
+}
+
+fn db_fixture(index: &Path) {
+    let conn = Connection::open(index).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE entries(word TEXT, html TEXT, preview TEXT);
+        INSERT INTO entries VALUES ('test','<p>old article</p>','old preview');
+        CREATE TABLE media(key TEXT, data BLOB);
+        INSERT INTO media VALUES ('clip',X'616263');",
+    )
+    .unwrap();
+}
+
+#[test]
 fn bad_companion_cannot_replace_working_install() {
     let temp = tempfile::tempdir().unwrap();
     let path = sample(temp.path());
@@ -60,6 +138,17 @@ fn bad_companion_cannot_replace_working_install() {
             .first_sound(),
         Some("audio/prism.ogg")
     );
+}
+
+#[test]
+fn large_styled_entries_remain_bounded() {
+    let styles = marker_styles("1\n<b>\n</b>");
+    let record = format!("\x601\x60{}", "a".repeat(2 << 20));
+    let expanded = expand_markers(&record, &styles).unwrap();
+    assert!(expanded.starts_with("<b>") && expanded.ends_with("</b>"));
+    let near_limit = format!("\x601\x60{}", "a".repeat(ARTICLE_BYTES - 3));
+    assert!(expand_markers(&near_limit, &styles).is_err());
+    assert!(expand_markers(&"a".repeat(ARTICLE_BYTES + 1), &Markers::new()).is_err());
 }
 
 #[test]
@@ -82,6 +171,48 @@ fn resource_references_stay_inside_the_book() {
     let article = article::parse(r#"<script>hidden()</script><img src="../x" alt="missing"><audio src="sample.mp3"></audio>"#, |_,_|panic!("unexpected resource access")).unwrap();
     assert_eq!(article.first_sound(), Some("sample.mp3"));
     assert!(matches!(&article.0[0],Block::Text(text,_) if text=="[missing]"));
+}
+
+#[test]
+fn styled_dictionary_roles_keep_their_layout_and_text_ranges() {
+    let html = concat!(
+        r#"<link rel="stylesheet" href="flow.css">"#,
+        r#"<span class="duplicate" style="display:inline">parity</span><b>parity</b>"#,
+        r#"<span class="field">noun</span><span class="field">[uncountable]</span>"#,
+        r#"<span class="row"><b class="badge">WORD ORIGIN</b><b>parity</b></span>"#,
+        r#"<span class="row">See <b>equal rights</b>.</span>"#,
+        r#"<span class="row">The rights are equal.</span><span class="row"><b>equal opportunities</b>: a chance for everyone.</span>"#,
+    );
+    let css = ".duplicate{display:none!important}.field{margin:0 .3em}.row{display:block}.badge{background-color:#555;color:white}";
+    let article = article::parse(html, |key, _| {
+        (key == "flow.css").then(|| css.as_bytes().to_vec())
+    })
+    .unwrap();
+    assert_eq!(
+        article.plain_text(),
+        "parity noun [uncountable]\nWORD ORIGIN parity\nSee equal rights.\nThe rights are equal.\nequal opportunities: a chance for everyone."
+    );
+    let Block::Text(line, runs) = &article.0[1] else {
+        panic!("expected text");
+    };
+    assert_eq!(&line[runs[0].0.clone()], "WORD ORIGIN");
+    assert_eq!(&line[runs[1].0.clone()], "parity");
+    assert!(runs[0].1.background_color.is_some() && runs[1].1.background_color.is_none());
+}
+
+#[test]
+fn spacing_does_not_split_styled_words_or_chinese_and_respects_boundaries() {
+    let html = concat!(
+        "<p>un<b>equal</b>, 水<i>平</i>。 <span hidden>skip</span>O<i>’</i>Brien</p>",
+        "<p><span class=HWD>parity</span><span class=POS>noun</span>, <span class=GRAM>formal</span>.</p>",
+        "<p><b style='padding-right:4px'>one</b>  two<span style='margin-left:0'>fold</span></p>",
+        "<table><tr><td>平等</td><td>equality</td></tr></table>"
+    );
+    let article = article::parse(html, |_, _| None).unwrap();
+    assert_eq!(
+        article.plain_text(),
+        "unequal, 水平。 O’Brien\nparity noun, formal.\none twofold\n平等 equality"
+    );
 }
 
 #[test]

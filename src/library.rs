@@ -71,13 +71,21 @@ impl Library {
             .map_or(0, |review| review.next)
     }
 
+    fn review_step(&self, key: &str) -> usize {
+        self.marks
+            .get(key)
+            .and_then(|mark| mark.review.as_ref())
+            .map_or(0, |review| review.step)
+            .min(INTERVALS.len() - 1)
+    }
+
+    pub fn remembered_days(&self, key: &str) -> u64 {
+        INTERVALS[self.review_step(key)]
+    }
+
     pub fn grade(&mut self, key: &str, remembered: bool, now: u64) {
+        let step = self.review_step(key);
         self.update_mark(key, |mark| {
-            let step = mark
-                .review
-                .as_ref()
-                .map_or(0, |review| review.step)
-                .min(INTERVALS.len() - 1);
             let (delay, step) = if remembered {
                 (INTERVALS[step] * DAY, (step + 1).min(INTERVALS.len() - 1))
             } else {
@@ -132,13 +140,16 @@ mod tests {
         let file = dir.path().join("lib.json");
         let mut library = Library::default();
         assert_eq!(library.due("tea"), 0);
+        assert_eq!(library.remembered_days("tea"), 1);
         library.grade("tea", true, 1000);
         assert_eq!(library.due("tea"), 1000 + DAY);
         library.write(&file).unwrap();
         let mut library = Library::load(&file).unwrap();
+        assert_eq!(library.remembered_days("tea"), 3);
         library.grade("tea", true, 1000 + DAY);
         assert_eq!(library.due("tea"), 1000 + 4 * DAY);
         library.grade("tea", false, 5000);
+        assert_eq!(library.remembered_days("tea"), 1);
         assert_eq!(library.due("tea"), 5600);
         library.grade("tea", true, 5600);
         assert_eq!(library.due("tea"), 5600 + DAY);

@@ -24,11 +24,14 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev mesa-vulkan-drivers fonts-dejavu-core fonts-noto-cjk xvfb xauth xdotool dbus xfwm4 x11-utils
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev mesa-vulkan-drivers fonts-dejavu-core fonts-noto-cjk xvfb xauth xdotool dbus xfwm4 x11-utils python3-dbus python3-gi lame
       - if: runner.os == 'macOS'
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: cargo fmt --check
       - run: cargo test --locked
+      - if: runner.os == 'Linux'
+        name: Capture short pronunciation clips on first play and replay
+        run: python tools/smoke_audio_linux.py
       - run: cargo build --release --locked
       - if: runner.os == 'Linux'
         run: xvfb-run -a dbus-run-session -- python tools/smoke_linux.py target/release/leafdict
@@ -42,6 +45,7 @@ jobs:
               sleep 0.1
             done
             python tools/smoke_linux.py target/release/leafdict --caption
+            /usr/bin/python3 tools/smoke_tray_linux.py target/release/leafdict
           '
       - run: python tools/package.py
       - uses: actions/upload-artifact@v4

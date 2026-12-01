@@ -82,7 +82,23 @@ fn tsv(data: &str) -> io::Result<Words> {
     Ok(words)
 }
 
-pub fn export<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
+pub struct ExportRow {
+    source: Source,
+    word: gpui::SharedString,
+    definition: String,
+}
+
+impl From<&Entry> for ExportRow {
+    fn from(entry: &Entry) -> Self {
+        Self {
+            source: entry.source.clone(),
+            word: entry.headword.clone(),
+            definition: entry.definitions().collect::<Vec<_>>().join("\n"),
+        }
+    }
+}
+
+pub fn export(entries: &[ExportRow], directory: Option<&Path>) -> io::Result<String> {
     let mut text = String::from("# Leafdict word book\n");
     let mut source = None;
     for entry in entries {
@@ -99,18 +115,21 @@ pub fn export<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
             text.push_str(credit);
             text.push('\n');
         }
-        text.push_str(&entry.headword);
+        text.push_str(&entry.word);
         text.push('\t');
-        text.push_str(
-            &entry
-                .definitions()
-                .collect::<Vec<_>>()
-                .join("\\n")
-                .replace(['\t', '\r'], " "),
-        );
+        let name = entry.source.title();
+        let definition = if entry.definition.is_empty() && crate::mdict::is_book(name) {
+            let index = directory
+                .ok_or_else(|| invalid("Dictionary index unavailable"))?
+                .join(format!("{name}.sqlite"));
+            crate::mdict::preview(&index, &entry.word)?
+        } else {
+            entry.definition.clone()
+        };
+        text.push_str(&definition.replace('\n', "\\n").replace(['\t', '\r'], " "));
         text.push('\n');
     }
-    text
+    Ok(text)
 }
 
 fn companion(path: &Path, extension: &str, compressed: &str) -> io::Result<Vec<u8>> {
@@ -262,7 +281,7 @@ mod tests {
             "",
             "first sense\nsecond / sense",
         );
-        let text = export(std::iter::once(&entry));
+        let text = export(&[ExportRow::from(&entry)], None).unwrap();
         let words = tsv(&text).unwrap();
         assert_eq!(words.len(), 1);
         assert_eq!(words["#platform"], entry.senses.as_str());

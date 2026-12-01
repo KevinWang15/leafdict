@@ -12,6 +12,7 @@ macro_rules! secondary {
 
 mod article;
 mod catalog;
+mod desktop;
 mod import;
 mod lexicon;
 mod library;
@@ -33,12 +34,15 @@ actions!(
         Previous,
         Open,
         CancelNote,
+        GradeAgain,
+        GradeRemembered,
         LookupClipboard,
         ShowDictionary,
         ShowWordBook,
         ShowFlashcards,
         ShowHistory,
         ShowDictionaries,
+        ShowSettings,
         QuitLeafdict
     ]
 );
@@ -65,6 +69,7 @@ enum Page {
     History,
     Review,
     Dictionaries,
+    Settings,
 }
 
 struct Desk {
@@ -78,6 +83,7 @@ struct Desk {
     note_editor: Option<(usize, Entity<QueryField>)>,
     focus: FocusHandle,
     page: Page,
+    last_lookup: Option<SharedString>,
     hits: Vec<usize>,
     suggestions: Vec<SharedString>,
     cursor: usize,
@@ -86,9 +92,12 @@ struct Desk {
     warning: Option<String>,
     revealed: bool,
     due_only: bool,
+    due_refresh: Option<Task<()>>,
     speaking: bool,
     rich: Option<(SharedString, std::rc::Rc<article::Article>)>,
     notice: Option<String>,
+    search_problem: Option<&'static str>,
+    copied_entry: Option<(usize, Task<()>)>,
     list_scroll: ScrollHandle,
     article_scroll: ScrollHandle,
     expanded: [bool; 3],
@@ -99,7 +108,7 @@ impl Desk {
         cx.observe_window_activation(window, |_, _, cx| cx.notify())
             .detach();
         let mut lex = Lexicon::bundled();
-        let catalog = catalog::Catalog::load(&mut lex, cx);
+        let catalog = catalog::Catalog::load(&mut lex);
         let ids = lex
             .0
             .iter()
@@ -140,6 +149,7 @@ impl Desk {
             note_editor: None,
             focus: cx.focus_handle(),
             page: Page::Search,
+            last_lookup: None,
             hits: vec![],
             suggestions: vec![],
             cursor: 0,
@@ -148,9 +158,12 @@ impl Desk {
             warning,
             revealed: false,
             due_only: true,
+            due_refresh: None,
             speaking: false,
             rich: None,
             notice: None,
+            search_problem: None,
+            copied_entry: None,
             list_scroll: ScrollHandle::new(),
             article_scroll: ScrollHandle::new(),
             expanded: [true; 3],
@@ -160,12 +173,16 @@ impl Desk {
     }
 
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.due_refresh = None;
+        self.notice = None;
+        self.search_problem = None;
+        self.copied_entry = None;
         self.finish_note(cx);
         self.page = page;
         self.suggestions.clear();
         let now = library::now();
         self.hits = match page {
-            Page::Dictionaries => Vec::new(),
+            Page::Dictionaries | Page::Settings => Vec::new(),
             Page::Search => {
                 let query = self.field.read(cx).query();
                 if query.trim().is_empty() {
@@ -210,7 +227,27 @@ impl Desk {
         self.expanded = [true; 3];
         self.cursor = 0;
         self.revealed = false;
+        if page == Page::Review
+            && self.due_only
+            && self.hits.is_empty()
+            && let Some(due) = self.next_due()
+        {
+            let wait = std::time::Duration::from_secs(due.saturating_sub(now).max(1));
+            self.due_refresh = Some(cx.spawn(async move |desk, cx| {
+                cx.background_executor().timer(wait).await;
+                let _ = desk.update(cx, |desk, cx| desk.navigate(Page::Review, cx));
+            }));
+        }
         cx.notify();
+    }
+
+    fn next_due(&self) -> Option<u64> {
+        self.library
+            .saved
+            .iter()
+            .filter(|key| self.ids.contains_key(key.as_str()))
+            .map(|key| self.library.due(key))
+            .min()
     }
 
     fn persist(&mut self) {
@@ -224,6 +261,8 @@ impl Desk {
     }
 
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.search_problem = None;
+        self.copied_entry = None;
         self.notice = None;
         self.finish_note(cx);
         if let Some(&id) = self.hits.get(index) {
@@ -245,7 +284,10 @@ impl Desk {
             self.library.toggle(&self.lex.0[id].key);
             self.persist();
             if self.page == Page::Saved {
+                let cursor = self.cursor;
                 self.navigate(Page::Saved, cx);
+                self.cursor = cursor.min(self.hits.len().saturating_sub(1));
+                self.list_scroll.scroll_to_item(self.cursor);
             }
             cx.notify();
         }
@@ -286,6 +328,7 @@ impl Desk {
         };
         let word = self.lex.0[id].headword.clone();
         let book = self.mdict_path(self.lex.0[id].source.title());
+        let recordings = cx.global::<speech::RecordingPlayer>().clone();
         self.speaking = true;
         self.notice = None;
         cx.notify();
@@ -297,10 +340,9 @@ impl Desk {
                         Some(key) => book
                             .ok_or_else(|| "No dictionary directory".to_string())
                             .and_then(|path| {
-                                let data =
-                                    mdict::recording(&path, &key).map_err(|err| err.to_string())?;
-                                speech::play_recording(&data)
-                            }),
+                                mdict::recording(&path, &key).map_err(|err| err.to_string())
+                            })
+                            .and_then(|data| recordings.play(data)),
                         None => speech::speak(&word).map_err(|err| err.to_string()),
                     }
                 })
@@ -365,7 +407,10 @@ fn main() {
     else {
         return;
     };
-    gpui_platform::application().run(move |cx| {
+    let app = gpui_platform::application();
+    app.on_reopen(|cx| show_request(Request::Show, cx));
+    app.run(move |cx| {
+        cx.set_global(speech::RecordingPlayer::default());
         query_field::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new(secondary!("1"), ShowDictionary, Some("Leafdict")),
@@ -373,16 +418,24 @@ fn main() {
             KeyBinding::new(secondary!("3"), ShowFlashcards, Some("Leafdict")),
             KeyBinding::new(secondary!("4"), ShowHistory, Some("Leafdict")),
             KeyBinding::new(secondary!("5"), ShowDictionaries, Some("Leafdict")),
+            KeyBinding::new(secondary!(","), ShowSettings, Some("Leafdict")),
+            KeyBinding::new("space", Open, Some("DesktopSettings")),
             KeyBinding::new(secondary!("q"), QuitLeafdict, Some("Leafdict")),
             KeyBinding::new(secondary!("k"), Find, Some("Leafdict")),
             KeyBinding::new(secondary!("shift-l"), LookupClipboard, Some("Leafdict")),
-            KeyBinding::new("up", Previous, Some("Leafdict")),
-            KeyBinding::new("down", Next, Some("Leafdict")),
+            KeyBinding::new("up", Previous, Some("ResultList && !NoteEditor")),
+            KeyBinding::new("down", Next, Some("ResultList && !NoteEditor")),
+            KeyBinding::new("1", GradeAgain, Some("GradeCard && !QueryField")),
+            KeyBinding::new("2", GradeRemembered, Some("GradeCard && !QueryField")),
             KeyBinding::new("enter", Open, Some("Leafdict")),
             KeyBinding::new("escape", CancelNote, Some("NoteEditor")),
         ]);
         cx.set_menus([
-            Menu::new("Leafdict").items([MenuItem::action("Quit Leafdict", QuitLeafdict)]),
+            Menu::new("Leafdict").items([
+                MenuItem::action("Settings…", ShowSettings),
+                MenuItem::separator(),
+                MenuItem::action("Quit Leafdict", QuitLeafdict),
+            ]),
             Menu::new("Edit").items([
                 MenuItem::os_action("Cut", query_field::Cut, OsAction::Cut),
                 MenuItem::os_action("Copy", query_field::Copy, OsAction::Copy),
@@ -392,7 +445,7 @@ fn main() {
             ]),
             Menu::new("Lookup").items([
                 MenuItem::action("Find Word…", Find),
-                MenuItem::action("Look Up Clipboard", LookupClipboard),
+                MenuItem::action("Look Up Copied Text", LookupClipboard),
             ]),
             Menu::new("View").items([
                 MenuItem::action("Dictionary", ShowDictionary),
@@ -402,12 +455,54 @@ fn main() {
                 MenuItem::action("Dictionaries", ShowDictionaries),
             ]),
         ]);
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
+        desktop::install(cx);
+        if request != Request::Background || !desktop::available(cx) {
+            show_request(
+                if request == Request::Background {
+                    Request::Show
+                } else {
+                    request
+                },
+                cx,
+            );
+        }
+        cx.on_action(|_: &QuitLeafdict, cx| quit_app(cx));
+        cx.on_action(|_: &ShowSettings, cx| {
+            show_request(Request::Show, cx);
+            if let Some(handle) = desk_window(cx) {
+                let _ = handle.update(cx, |desk, window, cx| {
+                    desk.show_page(Page::Settings, window, cx)
+                });
+            }
+        });
+        cx.spawn(async move |cx| {
+            while let Some(payload) = messages.next().await {
+                if let Ok(request) = serde_json::from_str(&payload)
+                    && request != Request::Background
+                {
+                    cx.update(|cx| show_request(request, cx));
+                }
             }
         })
         .detach();
+    });
+}
+
+fn desk_window(cx: &App) -> Option<WindowHandle<Desk>> {
+    cx.windows()
+        .iter()
+        .find_map(|window| window.downcast::<Desk>())
+}
+
+fn quit_app(cx: &mut App) {
+    if let Some(handle) = desk_window(cx) {
+        let _ = handle.update(cx, |desk, _, cx| desk.finish_note(cx));
+    }
+    cx.quit();
+}
+
+fn show_request(request: quick_lookup::Request, cx: &mut App) {
+    let handle = desk_window(cx).unwrap_or_else(|| {
         let options = WindowOptions {
             app_id: Some("org.leafdict".into()),
             icon: Some(std::sync::Arc::new(
@@ -438,31 +533,20 @@ fn main() {
             backdrop_blur_radius: Some(px(22.)),
             ..Default::default()
         };
-        let handle = cx
-            .open_window(options, |window, cx| {
-                let desk = cx.new(|cx| Desk::new(window, cx));
-                let weak = desk.downgrade();
-                window.on_window_should_close(cx, move |_, cx| {
-                    let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
-                    true
-                });
-                desk
-            })
-            .expect("open Leafdict window");
-        handle
-            .update(cx, |desk, window, cx| {
-                desk.open_request(request, window, cx)
-            })
-            .expect("activate Leafdict");
-        cx.spawn(async move |cx| {
-            while let Some(payload) = messages.next().await {
-                if let Ok(request) = serde_json::from_str(&payload) {
-                    let _ = handle.update(cx, |desk, window, cx| {
-                        desk.open_request(request, window, cx)
-                    });
-                }
-            }
+        cx.open_window(options, |window, cx| {
+            let desk = cx.new(|cx| Desk::new(window, cx));
+            let weak = desk.downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
+                true
+            });
+            desk
         })
-        .detach();
+        .expect("open Leafdict window")
     });
+    handle
+        .update(cx, |desk, window, cx| {
+            desk.open_request(request, window, cx)
+        })
+        .expect("activate Leafdict");
 }

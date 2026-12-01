@@ -1,10 +1,11 @@
 use crate::mdict::resource_key;
 use gpui::{FontStyle, FontWeight, HighlightStyle, RenderImage, rgba};
 use simplecss::{AttributeOperator, DeclarationTokenizer, Element, PseudoClass, StyleSheet};
-use std::{io, ops::Range, sync::Arc};
+use std::{io, ops::Range, str::FromStr, sync::Arc};
 use tl::{HTMLTag, Node, NodeHandle, Parser};
 
 pub enum Block {
+    Notice(String),
     Text(String, Vec<(Range<usize>, HighlightStyle)>),
     Picture(Arc<RenderImage>, f32, f32),
     Sound(String),
@@ -15,7 +16,20 @@ pub struct Article(pub Vec<Block>);
 
 impl Article {
     pub fn message(text: String) -> Self {
-        Self(vec![Block::Text(text, vec![])])
+        Self(vec![Block::Notice(text)])
+    }
+    pub fn ready(&self) -> bool {
+        !matches!(self.0.as_slice(), [Block::Notice(_)])
+    }
+    pub fn plain_text(&self) -> String {
+        self.0
+            .iter()
+            .filter_map(|block| match block {
+                Block::Text(text, _) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
     pub fn first_sound(&self) -> Option<&str> {
         self.0.iter().find_map(|block| match block {
@@ -154,11 +168,125 @@ fn apply(style: &mut HighlightStyle, name: &str, value: &str) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Flow {
+    Inline,
+    Separated,
+    Block,
+    Hidden,
+}
+
+struct BoxStyle {
+    flow: Flow,
+    display_important: bool,
+    margin: [bool; 2],
+    padding: [bool; 2],
+}
+
+impl BoxStyle {
+    fn new(name: &str, tag: &HTMLTag<'_>) -> Self {
+        let classes = attr(tag, "class").unwrap_or("").split_ascii_whitespace();
+        let has = |names: &[&str]| {
+            classes
+                .clone()
+                .any(|class| names.iter().any(|name| class.eq_ignore_ascii_case(name)))
+        };
+        let flow = match name {
+            "p" | "div" | "section" | "article" | "li" | "h1" | "h2" | "h3" | "h4" | "h5"
+            | "h6" | "br" | "hr" | "tr" | "dt" | "dd" | "blockquote" | "header" | "aside"
+            | "figcaption" | "summary" => Flow::Block,
+            "td" | "th" => Flow::Separated,
+            "span"
+                if has(&[
+                    "sense",
+                    "exa",
+                    "example",
+                    "exponent",
+                    "subhead",
+                    "secheading",
+                ]) =>
+            {
+                Flow::Block
+            }
+            "span"
+                if has(&[
+                    "hwd",
+                    "hyphenation",
+                    "pos",
+                    "gram",
+                    "pron",
+                    "lexunit",
+                    "signpost",
+                    "def",
+                    "label",
+                ]) =>
+            {
+                Flow::Separated
+            }
+            _ => Flow::Inline,
+        };
+        Self {
+            flow,
+            display_important: false,
+            margin: [false; 2],
+            padding: [false; 2],
+        }
+    }
+
+    fn apply(&mut self, decl: &simplecss::Declaration<'_>) {
+        let (name, value) = (decl.name, decl.value);
+        if name == "display" {
+            if self.display_important && !decl.important {
+                return;
+            }
+            self.flow = match value.trim() {
+                "none" => Flow::Hidden,
+                "block" | "list-item" | "flex" | "grid" | "table" | "table-row" | "flow-root" => {
+                    Flow::Block
+                }
+                "inline-block" | "inline-flex" | "inline-grid" | "table-cell" => Flow::Separated,
+                "inline" | "contents" => Flow::Inline,
+                _ => return,
+            };
+            self.display_important = decl.important;
+            return;
+        }
+        let (property, side) = name.split_once('-').unwrap_or((name, ""));
+        let edges = match property {
+            "margin" => &mut self.margin,
+            "padding" => &mut self.padding,
+            _ => return,
+        };
+        let mut values = value.split_ascii_whitespace().map(|value| {
+            svgtypes::Length::from_str(value).is_ok_and(|length| length.number > 0.)
+                || value
+                    .strip_suffix("rem")
+                    .and_then(|n| n.parse::<f32>().ok())
+                    .is_some_and(|n| n > 0.)
+        });
+        let Some(first) = values.next() else {
+            return;
+        };
+        match side {
+            "left" | "inline-start" => edges[0] = first,
+            "right" | "inline-end" => edges[1] = first,
+            "inline" => *edges = [first, values.next().unwrap_or(first)],
+            "" => {
+                let right = values.next().unwrap_or(first);
+                let left = values.nth(1).unwrap_or(right);
+                *edges = [left, right];
+            }
+            _ => (),
+        }
+    }
+}
+
 struct Layout<'a, F> {
     sheet: StyleSheet<'a>,
     fetch: F,
     article: Article,
     text: String,
+    pending_gap: bool,
     runs: Vec<(Range<usize>, HighlightStyle)>,
     image_bytes: usize,
     pixels: usize,
@@ -166,6 +294,7 @@ struct Layout<'a, F> {
 
 impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
     fn flush(&mut self) {
+        self.pending_gap = false;
         if !self.text.trim().is_empty() {
             self.article.0.push(Block::Text(
                 std::mem::take(&mut self.text),
@@ -178,8 +307,21 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
     }
 
     fn append(&mut self, raw: &str, style: HighlightStyle) {
+        let decoded = html_escape::decode_html_entities(raw);
+        if let Some(first) = decoded.chars().next()
+            && std::mem::take(&mut self.pending_gap)
+            && !first.is_whitespace()
+            && !",.;:!?)]}’'，。；：！？、）】".contains(first)
+            && self
+                .text
+                .chars()
+                .next_back()
+                .is_some_and(|last| !last.is_whitespace() && !"([{‘（【".contains(last))
+        {
+            self.text.push(' ');
+        }
         let start = self.text.len();
-        for ch in html_escape::decode_html_entities(raw).chars() {
+        for ch in decoded.chars() {
             if ch.is_ascii_whitespace() {
                 if !self.text.is_empty() && !self.text.ends_with(' ') {
                     self.text.push(' ');
@@ -249,7 +391,7 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
             _ => return,
         };
         let name = tag.name().as_utf8_str().to_ascii_lowercase();
-        if hidden(&name) {
+        if hidden(&name) || tag.attributes().contains("hidden") {
             return;
         }
         match name.as_str() {
@@ -264,34 +406,29 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
             }
             _ => (),
         }
+        let mut box_style = BoxStyle::new(&name, tag);
+        let inherited_background = style.background_color;
         for rule in &self.sheet.rules {
             if rule.selector.matches(&node) {
                 for decl in &rule.declarations {
                     apply(&mut style, decl.name, decl.value);
+                    box_style.apply(decl);
                 }
             }
         }
         for decl in DeclarationTokenizer::from(attr(tag, "style").unwrap_or("")) {
             apply(&mut style, decl.name, decl.value);
+            box_style.apply(&decl);
         }
-        let block = matches!(
-            name.as_str(),
-            "p" | "div"
-                | "section"
-                | "article"
-                | "li"
-                | "h1"
-                | "h2"
-                | "h3"
-                | "h4"
-                | "br"
-                | "tr"
-                | "dt"
-                | "dd"
-                | "blockquote"
-        );
-        if block {
+        if box_style.flow == Flow::Hidden {
+            return;
+        }
+        let separated =
+            box_style.flow == Flow::Separated || style.background_color != inherited_background;
+        if box_style.flow == Flow::Block {
             self.flush();
+        } else if separated || box_style.margin[0] || box_style.padding[0] {
+            self.pending_gap = true;
         }
         if name == "img" {
             self.flush();
@@ -326,8 +463,10 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
                 depth + 1,
             );
         }
-        if block {
+        if box_style.flow == Flow::Block {
             self.flush();
+        } else if separated || box_style.margin[1] || box_style.padding[1] {
+            self.pending_gap = true;
         }
     }
 }
@@ -387,6 +526,7 @@ pub fn parse(
         fetch,
         article: Article::default(),
         text: String::new(),
+        pending_gap: false,
         runs: Vec::new(),
         image_bytes: 0,
         pixels: 0,

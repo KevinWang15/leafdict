@@ -10,6 +10,10 @@ For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdi
 
 Search lives in the window title bar. Drag the Leafdict name or the empty space beside the search box to move the window.
 
+**Launch at login** is off by default. Enable it in **Settings** (⌘, on macOS; Ctrl+, elsewhere) or in the Leafdict tray menu. It starts Leafdict for your account when you sign in, not before login. Leafdict uses a LaunchAgent on macOS, a per-user Run entry on Windows, or XDG desktop autostart on Linux. Install the app in its permanent location before enabling it; if you move it, turn the setting off and back on.
+
+With a system tray (menu bar on macOS), login starts quietly: choose **Open Leafdict** to look up a word. Closing the window keeps the tray icon; **Quit Leafdict** exits completely. On Linux desktops without a StatusNotifier host, login opens the window and closing it exits. Launching Leafdict normally always opens the dictionary, even when it is already running in the tray.
+
 The silver title bar and graphite sidebar have no color tint of their own. They use GPUI’s native blurred backdrop (an AppKit visual-effect view on macOS and a Windows compositor backdrop on Windows), with translucent fills even when the window loses focus. On a supported desktop, a window behind Leafdict should show through these two regions as soft shapes, not legible text. The article and search field stay opaque; imported dictionaries keep their original colors. System transparency settings and compositor support affect the result. Wayland without blur still shows translucency; [X11 uses a solid matte finish](docs/lookup.png). Set `LEAFDICT_OPAQUE=1` before launch to force solid surfaces.
 
 To check the effect on macOS or Windows, open the [backdrop test card](docs/backdrop-check.svg) in a browser at 100% zoom behind Leafdict. Move the sidebar from the dark half to the light half: its brightness should change, but the fine stripes should blend together. If the stripes remain sharp, transparency is working without blur. The article should not change at all. Repeat with the browser focused to check the inactive window.
@@ -28,9 +32,9 @@ Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your sys
 
 1. Search **tea**, **茶**, or **cha2**. English headwords return English-to-Chinese definitions from ECDICT; CC-CEDICT also finds Chinese entries by their English meanings. Chinese lookup accepts either script. Pinyin accepts unnumbered syllables without spaces, e.g. **lvcha**.
 2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) selects the current query so you can type a replacement. **×** clears it. Search returns up to 64 ranked matches. Drag the sidebar divider to resize the index, or double-click to reset it. **Ctrl+1–5** (**⌘1–5** on macOS) switches between the five sidebar views.
-   English lookup recognizes common inflections (for example **wrote** → **write**) and shows clickable spelling suggestions for near misses with no matches.
-3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
-4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.
+   When several entries match, each result shows a short definition. Switching to Word book or History and back keeps the selected dictionary result. English lookup recognizes common inflections (for example **wrote** → **write**) and shows clickable spelling suggestions for near misses with no matches.
+3. Read a single-section entry directly, with its source credited at the end. Entries with separate word forms or example sentences also have sidebar shortcuts and collapsible section headings.
+4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. **Unsave word** removes it from the word book and flashcards.
 5. Click a **Familiarity** star to rate the entry from New to Mastered. Click the same star again to clear it. New flashcard sessions start with unrated words, then the least familiar; changing a rating during review won’t shuffle the current session.
 6. Use **Add note** for a personal reminder. **Enter** saves; **Esc** cancels. Leaving the entry or closing the window saves the edit. Save a blank note to remove it. Notes and stars are local to the dictionary entry, independent of whether you bookmark it, and stay hidden until you reveal a flashcard.
 
@@ -38,31 +42,35 @@ Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your sys
 
 History (last 100 distinct lookups), the word book, notes, and familiarity ratings are saved locally in `Leafdict/library.json` under the platform’s local data directory. Existing libraries load without conversion. If that file cannot be read, the app leaves it untouched and shows a session-only notice.
 
-[See a revealed flashcard](docs/review.png). **Flashcards** opens the due queue. Enter reveals an answer. Choose **Again** to revisit it in ten minutes, or **Remembered** for intervals of 1, 3, 7, 14, 30, 60 and 120 days. **Practice all** includes every saved word and does not change due dates. In free practice, Enter reveals and advances.
+[See a revealed flashcard](docs/review.png). **Flashcards** opens the due queue. **Enter** reveals an answer; **1** chooses **Again** (ten minutes) and **2** chooses **Remembered**. The grading buttons stay below the article and show the next interval before you choose. Leave the review open and the next due card appears automatically. **Practice all** includes every saved word without changing due dates; **Enter** reveals and advances.
 
 ## Import, export, and shortcuts
 
-**Backups:** Close Leafdict before copying its local `Leafdict` data folder. Restore the whole folder to migrate both your study records and installed books. On Linux it is normally `~/.local/share/Leafdict`; on macOS `~/Library/Application Support/Leafdict`; on Windows `%LOCALAPPDATA%\Leafdict`. No cloud account is involved.
+**Backups:** Quit Leafdict and back up its local `Leafdict` data folder plus the original files of any linked MDX books. On Linux the data folder is normally `~/.local/share/Leafdict`; on macOS `~/Library/Application Support/Leafdict`; on Windows `%LOCALAPPDATA%\Leafdict`. If the original files have moved after a restore, choose the MDX again. No cloud account is involved.
 
 To share just vocabulary, choose **Word book → Copy word book as TSV**. Paste into a UTF-8 `.tsv` file or a spreadsheet. This exports the available entries and definitions, without private notes or review history.
 
 **Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
 
-**Bring your own dictionary:** Open **Dictionaries**, use **Browse…** or paste a file path and press Enter. Reimporting the same filename replaces the installed copy without changing saved entry keys. Removing a book deletes neither the source files nor your notes.
+Type or paste into the search field; results update immediately. **Copy entry**, beside the headword, copies its text for use in another app. The up/down buttons next to the results count step through that list, not your lookup history.
 
-- **MDict:** Select the `.mdx`, with its matching `.mdd` and numbered companions (e.g. `.1.mdd`) beside it. They are imported together and the originals are no longer needed. To try it, import `docs/Field Guide.mdx` and search **optical prism**. [View the resulting native article](docs/mdict.png).
+**Bring your own dictionary:** Open **Dictionaries → Browse…** and choose the dictionary file. Selecting the same filename updates its location and index without changing saved entry keys. Removing a book deletes neither the source files nor your notes.
+
+- **MDict:** Select the `.mdx` with its matching `.mdd` and numbered companions (e.g. `.1.mdd`) beside it. Leafdict remembers their locations and indexes names once; articles, pictures and recordings stay in the original files. Keep those files available. Choose the MDX again if you move or update them. To try it, open `docs/Field Guide.mdx` and search **optical prism**. [View the resulting native article](docs/mdict.png).
 - **TSV:** Try `docs/Travel.tsv`. Each UTF-8 line is a headword, a tab, and a definition. Repeated headwords add senses; literal `\n` starts a new line.
 - **StarDict:** Select the `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain text is imported. TSV and StarDict books are limited to 64 MiB of expanded data and 300,000 headwords.
 
-**Pronunciation:** **Play recording** uses the first linked dictionary recording; individual sound links select other clips. **Listen** uses local English or Mandarin synthesis when no recording is referenced. Install `espeak-ng` on Linux for synthesis, or a matching system voice on macOS/Windows. Recorded audio needs neither a synthesizer nor an external player.
+**Pronunciation:** **Play recording** uses the first linked dictionary recording; individual sound links select other clips. Playback starts as soon as the device opens. It stays open for eight seconds after playback for quick replays. Local English or Mandarin synthesis is used when no recording is referenced. Install `espeak-ng` on Linux for synthesis, or a matching system voice on macOS/Windows. Recorded audio needs neither a synthesizer nor an external player.
 
 ## MDict compatibility
 
-Leafdict uses [mdictlib](https://github.com/lonelam/mdictlib) for MDict v1/v2 files with uncompressed, zlib or LZO blocks as supported by that reader. A temporary SQLite database is swapped in only after import succeeds. Passcode-protected dictionaries and MDict v3 are not supported.
+Leafdict uses [mdictlib](https://github.com/lonelam/mdictlib) for MDict v1/v2 files with uncompressed, zlib or LZO blocks as supported by that reader. A small SQLite index maps headwords and resource names to record numbers; it replaces the old index only after successful creation. Self-contained copies made by earlier releases still work without their originals. Passcode-protected dictionaries and MDict v3 are not supported.
 
 The article is a native GPUI layout, not a browser. It supports paragraphs, line breaks, bold and italic runs, foreground/background colors, legacy font colors, numbered MDict styles and headword redirects. Rules can come from inline styles, style tags, or a linked CSS file inside the MDD (a same-stem sibling CSS file can also be imported). PNG, JPEG, WebP, GIF and BMP images display in place as stills. Sound links and HTML audio sources play WAV, MP3, Ogg Vorbis and FLAC recordings through [SoLoud](https://github.com/MoAlyousef/soloud-rs).
 
-JavaScript, remote URLs, arbitrary filesystem resources, embedded fonts, full CSS page layout, and video are not supported. Missing images show alternative text; missing recordings report an error rather than silently switching to synthesis. Import limits: 300,000 MDX rows, 1 MiB per article, 1 GiB total article text, 96 MiB of search previews, 32 MiB per MDD resource and 4 GiB total media. Reverse search and TSV export use a short plain-text preview; the article view reads the full entry.
+The native reader puts block elements on separate lines, skips HTML-hidden and CSS `display: none` content, and approximates horizontal margins and padding with a word space. It keeps ordinary inline emphasis inside words. Flex and grid containers are treated as blocks rather than browser layouts.
+
+JavaScript, remote URLs, arbitrary filesystem resources, embedded fonts, full CSS page layout, and video are not supported. Missing images show alternative text; missing recordings report an error. Newly linked MDX dictionaries are searched by headword, not by full definition. Word-book TSV export resolves their definition previews on demand. Linking supports up to one million MDX key rows, without the previous whole-book text, preview, or media-byte limits. Individual lookups remain bounded (16 MiB of decoded article markup; up to 32 MiB per recording). An oversized article does not prevent other headwords from opening.
 
 ## Research and scope
 
