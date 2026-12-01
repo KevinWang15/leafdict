@@ -370,7 +370,23 @@ impl Desk {
                             .text_xs()
                             .text_color(rgb(MUTED))
                             .child(self.hits.len().to_string()),
-                    ),
+                    )
+                    .when(self.page == Page::Saved && !self.hits.is_empty(), |bar| {
+                        bar.child(
+                            button("export-words")
+                                .child("Copy TSV")
+                                .on_click(cx.listener(|desk, _, _, cx| {
+                                    let text =
+                                        import::export(desk.hits.iter().map(|&id| &desk.lex.0[id]));
+                                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                    desk.notice = Some(format!(
+                                        "Copied {} saved entries without private notes",
+                                        desk.hits.len()
+                                    ));
+                                    cx.notify();
+                                })),
+                        )
+                    }),
             )
             .child(list)
     }

@@ -62,7 +62,7 @@ fn tsv(data: &str) -> io::Result<Words> {
     let mut words = Words::new();
     let mut total = 0;
     for (line, text) in data.trim_start_matches('\u{feff}').lines().enumerate() {
-        if text.trim().is_empty() || text.starts_with('#') {
+        if text.trim().is_empty() || (text.starts_with('#') && !text.contains('\t')) {
             continue;
         }
         let (word, definition) = text.split_once('\t').ok_or_else(|| {
@@ -80,6 +80,37 @@ fn tsv(data: &str) -> io::Result<Words> {
         .map_err(|err| invalid(format!("Line {}: {err}", line + 1)))?;
     }
     Ok(words)
+}
+
+pub fn export<'a>(entries: impl Iterator<Item = &'a Entry>) -> String {
+    let mut text = String::from("# Leafdict word book\n");
+    let mut source = None;
+    for entry in entries {
+        if source != Some(&entry.source) {
+            source = Some(&entry.source);
+            let credit = match source {
+                Some(Source::Cedict) => {
+                    "CC-CEDICT, MDBG and contributors · https://www.mdbg.net/chinese/dictionary?page=cc-cedict · https://creativecommons.org/licenses/by-sa/4.0/"
+                }
+                Some(Source::Ecdict) => "ECDICT · https://github.com/skywind3000/ECDICT · MIT",
+                _ => entry.source.title(),
+            };
+            text.push_str("# ");
+            text.push_str(credit);
+            text.push('\n');
+        }
+        text.push_str(&entry.headword);
+        text.push('\t');
+        text.push_str(
+            &entry
+                .definitions()
+                .collect::<Vec<_>>()
+                .join("\\n")
+                .replace(['\t', '\r'], " "),
+        );
+        text.push('\n');
+    }
+    text
 }
 
 fn companion(path: &Path, extension: &str, compressed: &str) -> io::Result<Vec<u8>> {
@@ -214,6 +245,20 @@ pub fn load(directory: &Path) -> (Vec<Entry>, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn word_book_export_can_be_imported_without_personal_marks() {
+        let entry = Entry::glossary(
+            Source::Imported("Travel".into()),
+            "#platform",
+            "",
+            "first sense\nsecond / sense",
+        );
+        let text = export(std::iter::once(&entry));
+        let words = tsv(&text).unwrap();
+        assert_eq!(words.len(), 1);
+        assert_eq!(words["#platform"], entry.senses.as_str());
+    }
     #[test]
     fn failed_replace_preserves_book_and_reimport_updates_it() {
         let temp = tempfile::tempdir().unwrap();
