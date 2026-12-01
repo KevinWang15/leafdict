@@ -2552,6 +2552,7 @@ version = "0.1.0"
 dependencies = [
  "dirs",
  "flate2",
+ "futures",
  "gpui",
  "gpui_platform",
  "serde",

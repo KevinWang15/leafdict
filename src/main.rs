@@ -15,6 +15,7 @@ mod import;
 mod lexicon;
 mod library;
 mod query_field;
+mod quick_lookup;
 mod speech;
 use gpui::{prelude::*, *};
 use lexicon::Lexicon;
@@ -22,7 +23,10 @@ use library::Library;
 use query_field::{QueryChanged, QueryField};
 use std::{collections::HashMap, path::PathBuf};
 
-actions!(leafdict, [Find, Next, Previous, Open, CancelNote]);
+actions!(
+    leafdict,
+    [Find, Next, Previous, Open, CancelNote, LookupClipboard]
+);
 const INK: u32 = 0x263444;
 const MUTED: u32 = 0x657380;
 const LINE: u32 = 0xd8dde2;
@@ -283,10 +287,33 @@ impl Desk {
 mod desk_ui;
 
 fn main() {
-    gpui_platform::application().run(|cx| {
+    use futures::StreamExt;
+    use quick_lookup::Request;
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if matches!(args.as_slice(),[flag] if flag=="--help" || flag=="-h") {
+        println!("{}", quick_lookup::USAGE);
+        return;
+    }
+    let request = Request::parse(&args).unwrap_or_else(|err| {
+        eprintln!("{err}");
+        std::process::exit(2)
+    });
+    let payload = serde_json::to_string(&request).expect("serialize lookup request");
+    let SingleInstanceOutcome::Primary {
+        guard: _guard,
+        mut messages,
+    } = SingleInstance::acquire("leafdict", &payload).unwrap_or_else(|err| {
+        eprintln!("Cannot open the Leafdict desktop session: {err}");
+        std::process::exit(1)
+    })
+    else {
+        return;
+    };
+    gpui_platform::application().run(move |cx| {
         query_field::bind_keys(cx);
         cx.bind_keys([
             KeyBinding::new(secondary!("k"), Find, Some("Leafdict")),
+            KeyBinding::new(secondary!("shift-l"), LookupClipboard, Some("Leafdict")),
             KeyBinding::new("up", Previous, Some("Leafdict")),
             KeyBinding::new("down", Next, Some("Leafdict")),
             KeyBinding::new("enter", Open, Some("Leafdict")),
@@ -311,16 +338,31 @@ fn main() {
             }),
             ..Default::default()
         };
-        cx.open_window(options, |window, cx| {
-            let desk = cx.new(|cx| Desk::new(window, cx));
-            let weak = desk.downgrade();
-            window.on_window_should_close(cx, move |_, cx| {
-                let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
-                true
-            });
-            desk
+        let handle = cx
+            .open_window(options, |window, cx| {
+                let desk = cx.new(|cx| Desk::new(window, cx));
+                let weak = desk.downgrade();
+                window.on_window_should_close(cx, move |_, cx| {
+                    let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
+                    true
+                });
+                desk
+            })
+            .expect("open Leafdict window");
+        handle
+            .update(cx, |desk, window, cx| {
+                desk.open_request(request, window, cx)
+            })
+            .expect("activate Leafdict");
+        cx.spawn(async move |cx| {
+            while let Some(payload) = messages.next().await {
+                if let Ok(request) = serde_json::from_str(&payload) {
+                    let _ = handle.update(cx, |desk, window, cx| {
+                        desk.open_request(request, window, cx)
+                    });
+                }
+            }
         })
-        .expect("open Leafdict window");
-        cx.activate(true);
+        .detach();
     });
 }

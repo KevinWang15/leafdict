@@ -128,6 +128,16 @@ impl QueryField {
         }
     }
 
+    pub fn set_value(&mut self, text: String, cx: &mut Context<Self>) {
+        self.content = text;
+        let end = self.content.len();
+        self.selected = end..end;
+        self.reversed = false;
+        self.marked = None;
+        self.scroll = px(0.);
+        cx.notify();
+    }
+
     /// The committed text: without IME text still being composed.
     pub fn query(&self) -> String {
         match &self.marked {

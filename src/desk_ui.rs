@@ -806,6 +806,9 @@ impl Render for Desk {
             .text_size(px(14.))
             .key_context("Leafdict")
             .track_focus(&self.focus)
+            .on_action(cx.listener(|desk, _: &LookupClipboard, window, cx| {
+                desk.open_request(quick_lookup::Request::Clipboard, window, cx)
+            }))
             .on_action(cx.listener(|desk, _: &Find, window, cx| {
                 desk.navigate(Page::Search, cx);
                 window.focus(&desk.field.read(cx).focus_handle(cx), cx);

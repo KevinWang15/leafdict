@@ -29,6 +29,8 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 
 ## Research and scope
 
+**Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
+
 **Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Try the included `docs/Travel.tsv`. A UTF-8 TSV has one headword, a tab, and a definition per line; repeated headwords add senses, and literal `\n` starts a new line. StarDict imports use a `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain-text entries are imported, not synonyms or media. Each book is limited to 64 MiB of expanded data and 300,000 headwords. Reimporting the same filename updates that book without changing saved entry keys. Removing it deletes only the installed copy, not the original or your notes.
 
 **Pronunciation:** Click **Listen** beside the reading. Leafdict synthesizes the headword locally in English or Mandarin. Install `espeak-ng` on Linux; on macOS and Windows, install a matching system voice. This is synthesized speech, not a recording.
