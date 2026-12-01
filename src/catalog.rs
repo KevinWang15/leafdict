@@ -27,7 +27,7 @@ impl Catalog {
         }
         let mut catalog = Self {
             directory,
-            location: cx.new(|cx| QueryField::new("Path to a .tsv or .ifo file…", cx)),
+            location: cx.new(|cx| QueryField::new("Path to an .mdx, .tsv or .ifo file…", cx)),
             counts: BTreeMap::new(),
             message,
             importing: false,
@@ -46,8 +46,16 @@ impl Catalog {
 }
 
 impl Desk {
+    pub fn mdict_path(&self, name: &str) -> Option<PathBuf> {
+        self.catalog
+            .directory
+            .as_ref()
+            .map(|dir| dir.join(format!("{name}.sqlite")))
+    }
+
     fn replace_book(&mut self, name: &str, entries: Vec<lexicon::Entry>, cx: &mut Context<Self>) {
         self.finish_note(cx);
+        self.rich = None;
         self.lex.0.retain(
             |entry| !matches!(&entry.source,Source::Imported(title) if title.as_str()==name),
         );
@@ -110,7 +118,7 @@ impl Desk {
         }
         let dialog = cx.prompt_for_open_paths(OpenPromptOptions {
             prompt: Some("Import dictionary".into()),
-            filters: vec![FileFilter::new("Dictionary", ["tsv", "ifo"])],
+            filters: vec![FileFilter::new("Dictionary", ["mdx", "tsv", "ifo"])],
             ..Default::default()
         });
         cx.spawn(async move |desk, cx| {
@@ -142,7 +150,12 @@ impl Desk {
             return;
         }
         if let Some(dir) = &self.catalog.directory {
-            match std::fs::remove_file(dir.join(format!("{name}.json"))) {
+            let ext = if mdict::is_book(name) {
+                "sqlite"
+            } else {
+                "json"
+            };
+            match std::fs::remove_file(dir.join(format!("{name}.{ext}"))) {
                 Ok(()) => {
                     self.catalog.message =
                         format!("Removed {name}. Original file and study notes were kept.");
@@ -203,7 +216,7 @@ impl Desk {
         div().id("books-pane").overflow_y_scroll().flex_1().p_4().child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child("Dictionary shelf"))
             .child(div().mt_1().mb_3().text_sm().text_color(rgb(MUTED)).child("Installed books are searched together, entirely offline."))
             .child(books).child(div().mt_4().font_weight(FontWeight::SEMIBOLD).child("Import a dictionary"))
-            .child(div().mt_1().text_sm().text_color(rgb(MUTED)).child("Choose a UTF-8 glossary (.tsv) or a plain-text StarDict book (.ifo). Importing the same filename replaces its entries."))
+            .child(div().mt_1().text_sm().text_color(rgb(MUTED)).child("Choose MDict (.mdx), StarDict (.ifo) or a glossary (.tsv). For pictures and recordings, keep the matching .mdd beside the .mdx before importing."))
             .child(div().mt_3().flex().gap_2().items_center()
                 .child(div().h(px(30.)).min_w_0().flex_1().flex().items_center().px_2().border_1().border_color(rgb(LINE)).rounded_md().child(self.catalog.location.clone()))
                 .child(button("browse-book").child("Browse…").on_click(cx.listener(|desk,_,_,cx|desk.browse_book(cx))))

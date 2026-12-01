@@ -8,7 +8,7 @@ A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Wi
 
 For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
 
-Install current stable Rust and the native build tools for your system. From this directory run `cargo run --release`. Use `cargo test` for the test suite. The initial build downloads GPUI and its dependencies.
+Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your system. From this directory run `cargo run --release --locked`. Use `cargo test --locked` for the test suite. The initial build downloads GPUI and its dependencies.
 
 - **Linux:** X11 or Wayland, a Vulkan-capable graphics driver, a standard UI font and a CJK font. On Ubuntu install `build-essential pkg-config cmake libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev fonts-dejavu-core fonts-noto-cjk`.
 - **macOS:** install Xcode and its Metal toolchain (`xcrun -sdk macosx metal --version` should succeed).
@@ -38,15 +38,29 @@ To share just vocabulary, use **Word book → Copy TSV**. Paste into a UTF-8 `.t
 
 **Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
 
-**Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Try the included `docs/Travel.tsv`. A UTF-8 TSV has one headword, a tab, and a definition per line; repeated headwords add senses, and literal `\n` starts a new line. StarDict imports use a `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain-text entries are imported, not synonyms or media. Each book is limited to 64 MiB of expanded data and 300,000 headwords. Reimporting the same filename updates that book without changing saved entry keys. Removing it deletes only the installed copy, not the original or your notes.
+**Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Reimporting the same filename replaces the installed copy without changing saved entry keys. Removing a book deletes neither the source files nor your notes.
 
-**Pronunciation:** Click **Listen** beside the reading. Leafdict synthesizes the headword locally in English or Mandarin. Install `espeak-ng` on Linux; on macOS and Windows, install a matching system voice. This is synthesized speech, not a recording.
+- **MDict:** Select the `.mdx`, with its matching `.mdd` and numbered companions (e.g. `.1.mdd`) beside it. They are imported together and the originals are no longer needed. To try it, import `docs/Field Guide.mdx` and search **optical prism**. [View the resulting native article](docs/mdict.png).
+- **TSV:** Try `docs/Travel.tsv`. Each UTF-8 line is a headword, a tab, and a definition. Repeated headwords add senses; literal `\n` starts a new line.
+- **StarDict:** Select the `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain text is imported. TSV and StarDict books are limited to 64 MiB of expanded data and 300,000 headwords.
+
+**Pronunciation:** **Play recording** uses the first linked dictionary recording; individual sound links select other clips. **Listen** uses local English or Mandarin synthesis when no recording is referenced. Install `espeak-ng` on Linux for synthesis, or a matching system voice on macOS/Windows. Recorded audio needs neither a synthesizer nor an external player.
+
+## MDict compatibility
+
+Leafdict uses [mdictlib](https://github.com/lonelam/mdictlib) for MDict v1/v2 files with uncompressed, zlib or LZO blocks as supported by that reader. A temporary SQLite database is swapped in only after import succeeds. Passcode-protected dictionaries and MDict v3 are not supported.
+
+The article is a native GPUI layout, not a browser. It supports paragraphs, line breaks, bold and italic runs, foreground/background colors, legacy font colors, numbered MDict styles and headword redirects. Rules can come from inline styles, style tags, or a linked CSS file inside the MDD (a same-stem sibling CSS file can also be imported). PNG, JPEG, WebP, GIF and BMP images display in place as stills. Sound links and HTML audio sources play WAV, MP3, Ogg Vorbis and FLAC recordings through [SoLoud](https://github.com/MoAlyousef/soloud-rs).
+
+JavaScript, remote URLs, arbitrary filesystem resources, embedded fonts, full CSS page layout, and video are not supported. Missing images show alternative text; missing recordings report an error rather than silently switching to synthesis. Import limits: 300,000 MDX rows, 1 MiB per article, 1 GiB total article text, 96 MiB of search previews, 32 MiB per MDD resource and 4 GiB total media. Reverse search and TSV export use a short plain-text preview; the article view reads the full entry.
 
 ## Research and scope
 
-[Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, screen OCR, or MDX import.
+[Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, or screen OCR.
 
 ## Credits
+
+- Field Guide sample: original text and prism diagram, released under CC0. The unmodified US pronunciation is [Dvortygirl’s public-domain recording of “prism”](https://commons.wikimedia.org/wiki/File:En-us-prism.ogg), recorded August 21, 2005. Both sample files may be redistributed together.
 
 - English headwords: 29,154 entries selected from [ECDICT](https://github.com/skywind3000/ECDICT/tree/39cfb9672c0906b63569e0453c2e6abfb9ab182a), under the [MIT license](data/ECDICT-LICENSE). To regenerate the subset, run `python3 tools/prepare_ecdict.py ecdict.csv > data/ecdict.tsv` using that revision.
 

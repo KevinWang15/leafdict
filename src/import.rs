@@ -190,6 +190,9 @@ pub fn install(path: &Path, directory: &Path) -> io::Result<(String, Vec<Entry>)
         .and_then(|name| name.to_str())
         .filter(|name| !name.chars().any(char::is_control))
         .ok_or_else(|| invalid("Invalid filename"))?;
+    if crate::mdict::is_book(name) {
+        return crate::mdict::install(path, directory, name);
+    }
     let words = match path
         .extension()
         .and_then(|ext| ext.to_str())
@@ -199,7 +202,7 @@ pub fn install(path: &Path, directory: &Path) -> io::Result<(String, Vec<Entry>)
     {
         "tsv" => tsv(utf8(&read(path, false)?)?)?,
         "ifo" => stardict(path)?,
-        _ => return Err(invalid("Choose a .tsv or .ifo dictionary")),
+        _ => return Err(invalid("Choose a .mdx, .tsv or .ifo dictionary")),
     };
     if words.is_empty() {
         return Err(invalid("No entries found"));
@@ -223,13 +226,18 @@ pub fn load(directory: &Path) -> (Vec<Entry>, Vec<String>) {
     for path in paths {
         let result = (|| -> io::Result<()> {
             let path = path?.path();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+            let extension = path.extension().and_then(|ext| ext.to_str());
+            if !matches!(extension, Some("json" | "sqlite")) {
                 return Ok(());
             }
             let name = path
                 .file_stem()
                 .and_then(|name| name.to_str())
                 .ok_or_else(|| invalid("Invalid stored filename"))?;
+            if extension == Some("sqlite") {
+                all.extend(crate::mdict::load(&path, name)?);
+                return Ok(());
+            }
             let words = serde_json::from_reader(fs::File::open(&path)?)
                 .map_err(|err| invalid(format!("{name}: {err}")))?;
             all.extend(entries(name, words));

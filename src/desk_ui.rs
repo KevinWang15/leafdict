@@ -535,8 +535,58 @@ impl Desk {
         panel
     }
 
-    fn reading_pane(&self, cx: &mut Context<Self>) -> Div {
+    fn selected_article(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Option<std::rc::Rc<article::Article>> {
+        let entry = &self.lex.0[*self.hits.get(self.cursor)?];
+        if !mdict::is_book(entry.source.title()) {
+            self.rich = None;
+            return None;
+        }
+        if let Some((key, article)) = &self.rich
+            && key == &entry.key
+        {
+            return Some(article.clone());
+        }
+        let path = self.mdict_path(entry.source.title())?;
+        let word = entry.headword.clone();
+        let pending = std::rc::Rc::new(article::Article::message("Opening entry…".into()));
+        self.rich = Some((entry.key.clone(), pending.clone()));
+        let request = pending.clone();
+        cx.spawn(async move |desk, cx| {
+            let article = cx
+                .background_executor()
+                .spawn(async move {
+                    mdict::read_article(&path, &word).unwrap_or_else(|err| {
+                        article::Article::message(format!("Could not display this entry: {err}"))
+                    })
+                })
+                .await;
+            let _ = desk.update(cx, |desk, cx| {
+                if let Some((_, current)) = &mut desk.rich
+                    && std::rc::Rc::ptr_eq(current, &request)
+                {
+                    *current = std::rc::Rc::new(article);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        Some(pending)
+    }
+
+    fn reading_pane(&mut self, cx: &mut Context<Self>) -> Div {
         let review = self.page == Page::Review;
+        let rich = if !review || self.revealed {
+            self.selected_article(cx)
+        } else {
+            None
+        };
+        let first_sound = rich
+            .as_ref()
+            .and_then(|article| article.first_sound())
+            .map(str::to_owned);
         let entry = self.hits.get(self.cursor).map(|&id| &self.lex.0[id]);
         let mut body = div()
             .id("article")
@@ -654,11 +704,15 @@ impl Desk {
                                     button("listen")
                                         .child(icon!("volume-2", 13., BLUE))
                                         .child(if self.speaking {
-                                            "Speaking…"
+                                            "Playing…"
+                                        } else if first_sound.is_some() {
+                                            "Play recording"
                                         } else {
                                             "Listen"
                                         })
-                                        .on_click(cx.listener(|desk, _, _, cx| desk.pronounce(cx))),
+                                        .on_click(cx.listener(move |desk, _, _, cx| {
+                                            desk.pronounce(first_sound.clone(), cx)
+                                        })),
                                 )
                             })
                             .child(if !review || self.revealed {
@@ -677,15 +731,53 @@ impl Desk {
             );
             if !review || self.revealed {
                 let mut meanings = div().pt_2();
-                for (num, sense) in entry.definitions().enumerate() {
-                    meanings = meanings.child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .py(px(2.))
-                            .child(div().text_color(rgb(MUTED)).child(format!("{}.", num + 1)))
-                            .child(div().flex_1().child(sense.to_string())),
-                    );
+                if let Some(article) = rich {
+                    for (index, block) in article.0.iter().enumerate() {
+                        meanings = match block {
+                            article::Block::Text(text, runs) => meanings.child(div().mb_1().child(
+                                StyledText::new(text.clone()).with_highlights(runs.iter().cloned()),
+                            )),
+                            article::Block::Picture(image, width, height) => meanings.child(
+                                div().my_1().child(
+                                    img(image.clone())
+                                        .w(px(*width))
+                                        .max_w_full()
+                                        .h(px(*height))
+                                        .object_fit(ObjectFit::Contain),
+                                ),
+                            ),
+                            article::Block::Sound(key) => {
+                                let key = key.clone();
+                                let caption = key.rsplit('/').next().unwrap_or(&key);
+                                meanings.child(
+                                    div()
+                                        .id(("article-sound", index))
+                                        .my_1()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .cursor_pointer()
+                                        .text_color(rgb(BLUE))
+                                        .child(icon!("volume-2", 14., BLUE))
+                                        .child(format!("Play · {caption}"))
+                                        .on_click(cx.listener(move |desk, _, _, cx| {
+                                            desk.pronounce(Some(key.clone()), cx)
+                                        })),
+                                )
+                            }
+                        };
+                    }
+                } else {
+                    for (num, sense) in entry.definitions().enumerate() {
+                        meanings = meanings.child(
+                            div()
+                                .flex()
+                                .gap_2()
+                                .py(px(2.))
+                                .child(div().text_color(rgb(MUTED)).child(format!("{}.", num + 1)))
+                                .child(div().flex_1().child(sense.to_string())),
+                        );
+                    }
                 }
                 let mut forms = div().pt_2().flex().flex_wrap().gap_4();
                 let chinese_forms = [

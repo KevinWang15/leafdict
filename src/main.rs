@@ -10,10 +10,12 @@ macro_rules! secondary {
     };
 }
 
+mod article;
 mod catalog;
 mod import;
 mod lexicon;
 mod library;
+mod mdict;
 mod query_field;
 mod quick_lookup;
 mod speech;
@@ -57,6 +59,7 @@ struct Desk {
     revealed: bool,
     due_only: bool,
     speaking: bool,
+    rich: Option<(SharedString, std::rc::Rc<article::Article>)>,
     notice: Option<String>,
     list_scroll: ScrollHandle,
     article_scroll: ScrollHandle,
@@ -113,6 +116,7 @@ impl Desk {
             revealed: false,
             due_only: true,
             speaking: false,
+            rich: None,
             notice: None,
             list_scroll: ScrollHandle::new(),
             article_scroll: ScrollHandle::new(),
@@ -240,7 +244,7 @@ impl Desk {
         }
     }
 
-    fn pronounce(&mut self, cx: &mut Context<Self>) {
+    fn pronounce(&mut self, recording: Option<String>, cx: &mut Context<Self>) {
         if self.speaking {
             return;
         }
@@ -248,13 +252,25 @@ impl Desk {
             return;
         };
         let word = self.lex.0[id].headword.clone();
+        let book = self.mdict_path(self.lex.0[id].source.title());
         self.speaking = true;
         self.notice = None;
         cx.notify();
         cx.spawn(async move |desk, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async move { speech::speak(&word) })
+                .spawn(async move {
+                    match recording {
+                        Some(key) => book
+                            .ok_or_else(|| "No dictionary directory".to_string())
+                            .and_then(|path| {
+                                let data =
+                                    mdict::recording(&path, &key).map_err(|err| err.to_string())?;
+                                speech::play_recording(&data)
+                            }),
+                        None => speech::speak(&word).map_err(|err| err.to_string()),
+                    }
+                })
                 .await;
             let _ = desk.update(cx, |desk, cx| {
                 desk.speaking = false;
