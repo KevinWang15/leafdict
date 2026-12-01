@@ -2,18 +2,18 @@
   <title>Leafdict — an open book with a leaf for its turning page</title>
   <defs>
     <linearGradient id="cover" x2=".8" y2="1" gradientUnits="objectBoundingBox">
-      <stop stop-color="#316772"/>
-      <stop offset="1" stop-color="#173a50"/>
+      <stop stop-color="#525252"/>
+      <stop offset="1" stop-color="#262626"/>
     </linearGradient>
     <linearGradient id="leaf" x2="1" y2="1">
-      <stop stop-color="#d7ee99"/>
-      <stop offset="1" stop-color="#81c6aa"/>
+      <stop stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#b8b8b8"/>
     </linearGradient>
   </defs>
   <rect x="9" y="9" width="238" height="238" rx="54" fill="url(#cover)"/>
-  <path d="M43 89c27-2 56 4 81 21v87c-26-17-53-22-81-21zM132 113c25-16 53-22 81-20v83c-29 0-56 6-81 21z" fill="#91b7b9"/>
-  <path d="M48 76c27 0 52 8 76 26v84c-22-16-49-24-76-24z" fill="#fff8df"/>
-  <path d="M132 135c21-20 45-30 76-33v60c-27 2-53 10-76 24z" fill="#e9eee0"/>
+  <path d="M43 89c27-2 56 4 81 21v87c-26-17-53-22-81-21zM132 113c25-16 53-22 81-20v83c-29 0-56 6-81 21z" fill="#929292"/>
+  <path d="M48 76c27 0 52 8 76 26v84c-22-16-49-24-76-24z" fill="#f2f2f2"/>
+  <path d="M132 135c21-20 45-30 76-33v60c-27 2-53 10-76 24z" fill="#dbdbdb"/>
   <path d="M129 158c-4-35 1-62 22-80 13-12 36-18 58-25 0 33-7 59-25 75-14 12-32 18-55 30z" fill="url(#leaf)"/>
-  <path d="M128 159c12-29 30-51 59-76-21 25-36 48-49 71z" fill="#275a59"/>
+  <path d="M128 159c12-29 30-51 59-76-21 25-36 48-49 71z" fill="#565656"/>
 </svg>

@@ -42,9 +42,9 @@ actions!(
         QuitLeafdict
     ]
 );
-const INK: u32 = 0x25272b;
-const MUTED: u32 = 0x60656d;
-const LINE: u32 = 0xd0d2d6;
+const INK: u32 = 0x242424;
+const MUTED: u32 = 0x626262;
+const LINE: u32 = 0xd3d3d3;
 
 fn grouped(value: usize) -> String {
     let digits = value.to_string();
@@ -68,6 +68,7 @@ enum Page {
 }
 
 struct Desk {
+    title_drag_origin: Option<Point<Pixels>>,
     sidebar_width: Option<Pixels>,
     resizing: bool,
     lex: Lexicon,
@@ -95,6 +96,8 @@ struct Desk {
 
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_window_activation(window, |_, _, cx| cx.notify())
+            .detach();
         let mut lex = Lexicon::bundled();
         let catalog = catalog::Catalog::load(&mut lex, cx);
         let ids = lex
@@ -127,6 +130,7 @@ impl Desk {
             }
         };
         let mut desk = Self {
+            title_drag_origin: None,
             sidebar_width: None,
             resizing: false,
             lex,
@@ -419,8 +423,19 @@ fn main() {
             window_min_size: Some(size(px(640.), px(450.))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Leafdict".into()),
-                ..Default::default()
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(14.), px(15.))),
             }),
+            window_background: if std::env::var_os("LEAFDICT_OPAQUE").is_none()
+                && (cfg!(any(target_os = "macos", windows)) || cx.compositor_name() == "Wayland")
+            {
+                WindowBackgroundAppearance::Blurred
+            } else {
+                WindowBackgroundAppearance::Opaque
+            },
+            window_decorations: Some(WindowDecorations::Client),
+            window_corner_preference: WindowCornerPreference::Round,
+            backdrop_blur_radius: Some(px(22.)),
             ..Default::default()
         };
         let handle = cx

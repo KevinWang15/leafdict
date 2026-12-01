@@ -605,7 +605,7 @@ impl Element for TextElement {
         let style = window.text_style();
         let empty = field.content.is_empty();
         let (text, color) = if empty {
-            (field.placeholder.to_string(), rgba(0x6675_80FF).into())
+            (field.placeholder.to_string(), rgba(0x7070_70FF).into())
         } else {
             (field.content.clone(), style.color)
         };
@@ -682,13 +682,13 @@ impl Element for TextElement {
                 point(x(cursor), bounds.top()),
                 size(px(1.5), bounds.size.height),
             );
-            (None, Some(fill(caret, rgba(0x214E_79FF))))
+            (None, Some(fill(caret, rgba(0x2828_28FF))))
         } else {
             let r = Bounds::from_corners(
                 point(x(selected.start), bounds.top()),
                 point(x(selected.end), bounds.bottom()),
             );
-            (Some(fill(r, rgba(0x66AB_E988))), None)
+            (Some(fill(r, rgba(0x9999_9966))), None)
         };
         Prepaint {
             line,
@@ -793,7 +793,7 @@ impl Render for QueryField {
             .items_center()
             .text_size(px(14.))
             .line_height(px(22.))
-            .text_color(rgba(0x2734_41FF))
+            .text_color(rgba(0x2C2C_2CFF))
             .child(TextElement { field: cx.entity() })
     }
 }

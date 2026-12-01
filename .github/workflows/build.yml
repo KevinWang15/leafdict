@@ -24,7 +24,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev mesa-vulkan-drivers fonts-dejavu-core fonts-noto-cjk xvfb xauth xdotool dbus
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev mesa-vulkan-drivers fonts-dejavu-core fonts-noto-cjk xvfb xauth xdotool dbus xfwm4 x11-utils
       - if: runner.os == 'macOS'
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - run: cargo fmt --check
@@ -32,6 +32,17 @@ jobs:
       - run: cargo build --release --locked
       - if: runner.os == 'Linux'
         run: xvfb-run -a dbus-run-session -- python tools/smoke_linux.py target/release/leafdict
+      - if: runner.os == 'Linux'
+        name: Exercise client-side window controls
+        run: |
+          xvfb-run -a dbus-run-session -- bash -ec '
+            xfwm4 --compositor=on &
+            for attempt in {1..100}; do
+              if xprop -root _NET_SUPPORTED | grep -q _GTK_FRAME_EXTENTS; then break; fi
+              sleep 0.1
+            done
+            python tools/smoke_linux.py target/release/leafdict --caption
+          '
       - run: python tools/package.py
       - uses: actions/upload-artifact@v4
         with:

@@ -1,7 +1,7 @@
 use super::*;
 
-const BLUE: u32 = 0x3b6084;
-const INDEX: u32 = 0xf3f3f4;
+const ACTION_INK: u32 = 0x494949;
+const INDEX: u32 = 0xf2f2f2;
 const SECTIONS: [&str; 3] = [
     "Chinese–English Dictionary",
     "Word forms",
@@ -26,6 +26,7 @@ macro_rules! icon {
     };
 }
 
+mod chrome;
 mod navigation;
 
 fn heading_font() -> &'static str {
@@ -45,25 +46,21 @@ pub(super) fn button(id: &'static str) -> Stateful<Div> {
         .gap_1()
         .px_2()
         .h(px(24.))
-        .rounded(px(4.))
+        .rounded(px(5.))
         .border_1()
-        .border_color(rgb(0xbac0c6))
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(rgb(0xffffff), 0.),
-            linear_color_stop(rgb(0xeef0f2), 1.),
-        ))
+        .border_color(rgb(0xcacaca))
+        .bg(rgb(0xfafafa))
         .text_size(px(12.))
-        .hover(|style| style.bg(rgb(0xe6e9ed)).border_color(rgb(0x9199a4)))
-        .active(|style| style.bg(rgb(0xd8dce2)))
+        .hover(|style| style.bg(rgb(0xebebeb)).border_color(rgb(0x9e9e9e)))
+        .active(|style| style.bg(rgb(0xdcdcdc)))
 }
 
 pub(super) fn primary_button(id: &'static str) -> Stateful<Div> {
     button(id)
-        .bg(rgb(0x43688c))
-        .border_color(rgb(0x395a79))
+        .bg(rgb(0x393939))
+        .border_color(rgb(0x343434))
         .text_color(rgb(0xffffff))
-        .hover(|style| style.bg(rgb(0x385b7d)))
+        .hover(|style| style.bg(rgb(0x252525)))
 }
 
 fn examples(entry: &lexicon::Entry) -> &'static [(&'static str, &'static str)] {
@@ -139,9 +136,9 @@ impl Desk {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(INK))
                     .child(if open {
-                        icon!("chevron-down", 13., BLUE)
+                        icon!("chevron-down", 13., ACTION_INK)
                     } else {
-                        icon!("chevron-right", 13., BLUE)
+                        icon!("chevron-right", 13., ACTION_INK)
                     })
                     .child(div().flex_1().min_w_0().truncate().child(title.to_owned()))
                     .on_click(cx.listener(move |desk, _, _, cx| {
@@ -163,7 +160,7 @@ impl Desk {
                     .id(("rating", level as usize))
                     .cursor_pointer()
                     .text_size(px(19.))
-                    .text_color(rgb(if level <= rating { 0xa86916 } else { 0x84909b }))
+                    .text_color(rgb(if level <= rating { 0xa86916 } else { 0x929292 }))
                     .hover(|style| style.text_color(rgb(0xc37c17)))
                     .child(if level <= rating { "★" } else { "☆" })
                     .on_click(cx.listener(move |desk, _, _, cx| {
@@ -199,7 +196,7 @@ impl Desk {
                     row.child(
                         button("edit-note")
                             .ml_2()
-                            .child(icon!("notebook-pen", 12., BLUE))
+                            .child(icon!("notebook-pen", 12., ACTION_INK))
                             .child(if note.is_empty() {
                                 "Add note"
                             } else {
@@ -229,8 +226,8 @@ impl Desk {
                             .px_2()
                             .border_1()
                             .rounded(px(4.))
-                            .border_color(rgb(BLUE))
-                            .bg(rgb(0xfffcf2))
+                            .border_color(rgb(ACTION_INK))
+                            .bg(rgb(0xfafafa))
                             .child(editor.clone()),
                     )
                     .child(button("save-note").child("Save note").on_click(cx.listener(
@@ -253,10 +250,10 @@ impl Desk {
                     .mt_2()
                     .px_3()
                     .py_2()
-                    .bg(rgb(0xfffae9))
+                    .bg(rgb(0xf6f6f6))
                     .border_l_2()
-                    .border_color(rgb(0xc69c51))
-                    .child(div().text_xs().text_color(rgb(0x836327)).child("My note"))
+                    .border_color(rgb(0xa0a0a0))
+                    .child(div().text_xs().text_color(rgb(0x535353)).child("My note"))
                     .child(div().text_sm().child(note.to_owned())),
             );
         }
@@ -380,9 +377,13 @@ impl Desk {
                     .child(
                         button("save-entry")
                             .when(saved, |btn| {
-                                btn.bg(rgb(0xe3eaf1)).border_color(rgb(0x9eafc2))
+                                btn.bg(rgb(0xe9e9e9)).border_color(rgb(0x9f9f9f))
                             })
-                            .child(icon!("bookmark", 13., if saved { 0xbb822b } else { BLUE }))
+                            .child(icon!(
+                                "bookmark",
+                                13.,
+                                if saved { 0xbb822b } else { ACTION_INK }
+                            ))
                             .child(if saved {
                                 "Saved · remove"
                             } else {
@@ -458,10 +459,10 @@ impl Desk {
                             .gap_2()
                             .items_center()
                             .text_sm()
-                            .text_color(rgb(BLUE))
+                            .text_color(rgb(ACTION_INK))
                             .child(
                                 button("listen")
-                                    .child(icon!("volume-2", 13., BLUE))
+                                    .child(icon!("volume-2", 13., ACTION_INK))
                                     .child(if self.speaking {
                                         "Playing…"
                                     } else if first_sound.is_some() {
@@ -504,8 +505,8 @@ impl Desk {
                                     .items_center()
                                     .gap_2()
                                     .cursor_pointer()
-                                    .text_color(rgb(BLUE))
-                                    .child(icon!("volume-2", 14., BLUE))
+                                    .text_color(rgb(ACTION_INK))
+                                    .child(icon!("volume-2", 14., ACTION_INK))
                                     .child(format!("Play · {caption}"))
                                     .on_click(cx.listener(move |desk, _, _, cx| {
                                         desk.pronounce(Some(key.clone()), cx)
@@ -525,7 +526,7 @@ impl Desk {
                                 div()
                                     .min_w(px(19.))
                                     .text_size(px(12.))
-                                    .text_color(rgb(BLUE))
+                                    .text_color(rgb(ACTION_INK))
                                     .child(format!("{}.", num + 1)),
                             )
                             .child(div().flex_1().child(sense.to_string())),
@@ -576,12 +577,12 @@ impl Desk {
                             .mb_2()
                             .pl_3()
                             .border_l_2()
-                            .border_color(rgb(0xc2c9d2))
+                            .border_color(rgb(0xc7c7c7))
                             .child(chinese)
                             .child(
                                 div()
                                     .text_size(px(13.))
-                                    .text_color(rgb(BLUE))
+                                    .text_color(rgb(ACTION_INK))
                                     .child(english),
                             ),
                     );
@@ -677,7 +678,7 @@ impl Desk {
                         div()
                             .id(("suggestion", index))
                             .cursor_pointer()
-                            .text_color(rgb(BLUE))
+                            .text_color(rgb(ACTION_INK))
                             .underline()
                             .child(word.clone())
                             .on_click(cx.listener(move |desk, _, window, cx| {
@@ -737,11 +738,23 @@ impl Desk {
 
 impl Render for Desk {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let radius = if cx.compositor_name() == "Wayland"
+            && window.background_appearance() == WindowBackgroundAppearance::Blurred
+            && matches!(window.window_decorations(), Decorations::Client { tiling } if !tiling.is_tiled())
+            && !window.is_maximized()
+            && !window.is_fullscreen()
+        {
+            px(9.)
+        } else {
+            px(0.)
+        };
+        if cx.compositor_name() == "Wayland" {
+            window.set_client_corner_radii(Corners::all(radius));
+        }
         div()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xffffff))
             .text_color(rgb(INK))
             .text_size(px(13.))
             .key_context("Leafdict")
@@ -766,6 +779,14 @@ impl Render for Desk {
                 cx.quit();
             }))
             .on_mouse_move(cx.listener(|desk, event: &MouseMoveEvent, window, cx| {
+                if let Some(origin) = desk.title_drag_origin {
+                    if event.pressed_button != Some(MouseButton::Left) {
+                        desk.title_drag_origin = None;
+                    } else if (event.position - origin).magnitude() >= 3.0 {
+                        desk.title_drag_origin = None;
+                        window.start_window_move();
+                    }
+                }
                 if desk.resizing {
                     if event.pressed_button == Some(MouseButton::Left) {
                         desk.sidebar_width = Some(event.position.x.clamp(
@@ -780,7 +801,10 @@ impl Render for Desk {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|desk, _, _, _| desk.resizing = false),
+                cx.listener(|desk, _, _, _| {
+                    desk.title_drag_origin = None;
+                    desk.resizing = false;
+                }),
             )
             .on_action(cx.listener(|desk, _: &LookupClipboard, window, cx| {
                 desk.open_request(quick_lookup::Request::Clipboard, window, cx)
@@ -813,6 +837,7 @@ impl Render for Desk {
                     desk.select(desk.cursor, cx)
                 }
             }))
+            .child(self.title_bar(window, cx, radius))
             .child(
                 div()
                     .flex()
@@ -826,8 +851,8 @@ impl Render for Desk {
                             .h_full()
                             .flex_none()
                             .cursor(CursorStyle::ResizeColumn)
-                            .bg(rgb(0xdee0e4))
-                            .hover(|s| s.bg(rgb(0xa7b7c9)))
+                            .bg(rgb(0xe2e2e2))
+                            .hover(|s| s.bg(rgb(0xb0b0b0)))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|desk, event: &MouseDownEvent, _, cx| {
@@ -846,7 +871,7 @@ impl Render for Desk {
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .child(self.command_bar(window, cx))
+                            .bg(rgb(0xffffff))
                             .when(self.page != Page::Dictionaries, |pane| {
                                 pane.child(self.reading_pane(cx))
                             })
@@ -865,7 +890,9 @@ impl Render for Desk {
                     .justify_between()
                     .border_t_1()
                     .border_color(rgb(LINE))
-                    .bg(rgb(0xeef0f2))
+                    .bg(rgb(0xf4f4f4))
+                    .rounded_bl(radius)
+                    .rounded_br(radius)
                     .text_color(rgb(MUTED))
                     .text_size(px(11.))
                     .child(
@@ -881,5 +908,6 @@ impl Render for Desk {
                     )
                     .child(format!("{} saved", self.library.saved.len())),
             )
+            .children(chrome::resize_handles(window))
     }
 }

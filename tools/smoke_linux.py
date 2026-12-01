@@ -46,6 +46,35 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run(["xdotool", "key", "Return"], env=env, check=True, timeout=10)
         expect_recent("en\tECDICT\tleaf")
         print("Native launch, forwarded lookup, keyboard query replacement and source switching passed.")
+        if "--caption" in sys.argv:
+            def click_caption(offset):
+                geometry = subprocess.check_output(
+                    ["xdotool", "getwindowgeometry", "--shell", window], env=env, text=True)
+                width = int(dict(line.split("=") for line in geometry.splitlines())["WIDTH"])
+                subprocess.run(["xdotool", "mousemove", "--window", window, str(width - offset),
+                                "22", "click", "1"], env=env, check=True)
+
+            def expect_property(prop, text, present=True):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    value = subprocess.check_output(["xprop", "-id", window, prop], env=env, text=True)
+                    if (text in value) == present:
+                        return
+                    time.sleep(0.05)
+                raise TimeoutError(f"Unexpected {prop}: {value}")
+
+            click_caption(54)
+            expect_property("_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT")
+            click_caption(54)
+            expect_property("_NET_WM_STATE", "_NET_WM_STATE_MAXIMIZED_VERT", False)
+            click_caption(90)
+            expect_property("WM_STATE", "Iconic")
+            subprocess.run(["xdotool", "windowmap", "--sync", window, "windowactivate", "--sync", window],
+                           env=env, check=True, timeout=10)
+            click_caption(18)
+            if primary.wait(timeout=10) != 0:
+                raise RuntimeError("Closing the window did not exit cleanly")
+            print("Title-bar maximize, restore, minimize and close passed.")
     finally:
         primary.terminate()
         primary.wait(timeout=10)

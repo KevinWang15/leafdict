@@ -2,11 +2,17 @@
 
 A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Windows. The dictionary ships inside the executable: no API key, account, or first-run download.
 
-![Leafdict showing the dictionary entry for “read” in the native Linux window](docs/lookup.png)
+![Leafdict on Wayland: a translucent title bar and sidebar beside the opaque dictionary entry for “read”](docs/window.png)
 
 ## Run
 
 For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
+
+Search lives in the window title bar. Drag the Leafdict name or the empty space beside the search box to move the window.
+
+The silver title bar and graphite sidebar have no color tint of their own. They use GPUI’s native blurred backdrop (an AppKit visual-effect view on macOS and a Windows compositor backdrop on Windows), with translucent fills even when the window loses focus. On a supported desktop, a window behind Leafdict should show through these two regions as soft shapes, not legible text. The article and search field stay opaque; imported dictionaries keep their original colors. System transparency settings and compositor support affect the result. Wayland without blur still shows translucency; [X11 uses a solid matte finish](docs/lookup.png). Set `LEAFDICT_OPAQUE=1` before launch to force solid surfaces.
+
+To check the effect on macOS or Windows, open the [backdrop test card](docs/backdrop-check.svg) in a browser at 100% zoom behind Leafdict. Move the sidebar from the dark half to the light half: its brightness should change, but the fine stripes should blend together. If the stripes remain sharp, transparency is working without blur. The article should not change at all. Repeat with the browser focused to check the inactive window.
 
 For Linux desktop-menu integration, place `leafdict` on your desktop session’s `PATH` and copy the contents of the package’s `share/` directory into `~/.local/share/`. The launcher and scalable icon use the same application ID as the native window.
 

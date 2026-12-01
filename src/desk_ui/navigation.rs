@@ -1,11 +1,10 @@
 use super::*;
 use std::sync::{Arc, LazyLock};
 
-const RAIL: u32 = 0x292c32;
-const RAIL_TEXT: u32 = 0xe8e9ec;
-const RAIL_MUTED: u32 = 0xb2b6c1;
-const RAIL_LINE: u32 = 0x43464c;
-static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
+const RAIL_TEXT: u32 = 0xf6f6f6;
+const RAIL_MUTED: u32 = 0xd9d9d9;
+const RAIL_LINE: u32 = 0x4c4c4c;
+pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
         include_bytes!("../../assets/brand/toolbar.png").to_vec(),
@@ -33,7 +32,7 @@ impl Desk {
                 } else {
                     self.cursor > 0
                 };
-            let color = if enabled { INK } else { 0xa7abb1 };
+            let color = if enabled { INK } else { 0xa7a7a7 };
             arrows = arrows.child(
                 div()
                     .id(id)
@@ -44,7 +43,7 @@ impl Desk {
                     .items_center()
                     .justify_center()
                     .when(enabled, |b| {
-                        b.hover(|s| s.bg(rgb(0xdce0e5))).on_click(cx.listener(
+                        b.hover(|s| s.bg(rgb(0xdedede))).on_click(cx.listener(
                             move |desk, _, _, cx| {
                                 desk.select(
                                     if forward {
@@ -65,17 +64,17 @@ impl Desk {
             );
         }
         let search = div()
-            .h(px(27.))
+            .h(px(29.))
             .min_w_0()
-            .max_w(px(405.))
-            .flex_1()
+            .w(px(405.))
+            .flex_initial()
             .flex()
             .items_center()
             .gap_1()
             .px_2()
             .border_1()
-            .rounded(px(4.))
-            .border_color(rgb(if focused { 0x7a9fc2 } else { 0xb7bbc2 }))
+            .rounded(px(6.))
+            .border_color(rgb(if focused { 0x666666 } else { 0xb8b8b8 }))
             .bg(rgb(0xffffff))
             .child(icon!("search", 14., MUTED))
             .child(self.field.clone())
@@ -97,60 +96,46 @@ impl Desk {
                 )
             });
         div()
-            .h(px(43.))
+            .h_full()
             .px_2()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .gap_2()
-            .bg(rgb(0xedeef0))
-            .border_b_1()
-            .border_color(rgb(LINE))
             .child(arrows)
             .child(div().h(px(18.)).w(px(1.)).bg(rgb(LINE)))
-            .child(div().flex_1().min_w_0().flex().items_center().child(search))
+            .child(search)
+            .child(chrome::drag_area(window, cx).flex_1().min_w(px(4.)))
             .child(
                 button("clipboard-lookup")
                     .child(icon!("copy", 12., MUTED))
-                    .child("Clipboard")
+                    .aria_label("Look up clipboard")
+                    .when(window.viewport_size().width >= px(780.), |b| {
+                        b.child("Clipboard")
+                    })
                     .on_click(cx.listener(|desk, _, window, cx| {
                         desk.open_request(quick_lookup::Request::Clipboard, window, cx)
                     })),
             )
     }
 
-    pub(super) fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn sidebar_width(&self, window: &Window) -> Pixels {
         let width = window.viewport_size().width;
-        let sidebar = self
-            .sidebar_width
+        self.sidebar_width
             .unwrap_or(if width < px(790.) { px(177.) } else { px(216.) })
-            .clamp(px(152.), (width - px(390.)).clamp(px(152.), px(310.)));
+            .clamp(px(152.), (width - px(390.)).clamp(px(152.), px(310.)))
+    }
+
+    pub(super) fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let mut rail = div()
-            .w(sidebar)
+            .w(self.sidebar_width(window))
             .h_full()
             .flex_none()
             .flex()
             .flex_col()
-            .bg(rgb(RAIL))
-            .text_color(rgb(RAIL_TEXT))
-            .child(
-                div()
-                    .h(px(43.))
-                    .px_3()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(rgb(RAIL_LINE))
-                    .child(img(LOGO.clone()).size(px(24.)))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(15.))
-                            .child("Leafdict"),
-                    ),
-            );
+            .bg(chrome::Material::Sidebar.fill(window))
+            .text_color(rgb(RAIL_TEXT));
         for (page, id, title) in [
             (Page::Search, "lookup", "Dictionary"),
             (Page::Saved, "words", "Word book"),
@@ -173,16 +158,16 @@ impl Desk {
                     .mx(px(6.))
                     .when(page == Page::Search, |row| row.mt(px(6.)))
                     .px_2()
-                    .h(px(27.))
-                    .rounded(px(3.))
+                    .h(px(29.))
+                    .rounded(px(5.))
                     .flex_none()
                     .flex()
                     .items_center()
                     .gap_2()
                     .when(active, |row| {
-                        row.bg(rgb(0x474c55)).font_weight(FontWeight::SEMIBOLD)
+                        row.bg(rgba(0xffffff28)).font_weight(FontWeight::SEMIBOLD)
                     })
-                    .when(!active, |row| row.hover(|s| s.bg(rgb(0x363a41))))
+                    .when(!active, |row| row.hover(|s| s.bg(rgba(0xffffff14))))
                     .child(glyph)
                     .child(title)
                     .on_click(
@@ -215,20 +200,24 @@ impl Desk {
             let mut group = div().child(
                 div()
                     .id(("match", position))
+                    .mx(px(6.))
+                    .rounded(px(4.))
                     .h(px(25.))
-                    .px_3()
+                    .px_2()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(selected, |row| row.bg(rgb(0x3c5b7c)))
-                    .when(!selected, |row| row.hover(|s| s.bg(rgb(0x35393f))))
+                    .when(selected, |row| {
+                        row.bg(rgba(0xffffff26)).font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .when(!selected, |row| row.hover(|s| s.bg(rgba(0xffffff14))))
                     .child(div().truncate().min_w_0().child(entry.headword.clone()))
                     .child(
                         div()
                             .text_size(px(11.))
                             .truncate()
                             .min_w_0()
-                            .text_color(rgb(if selected { 0xd7e6f3 } else { RAIL_MUTED }))
+                            .text_color(rgb(if selected { 0xf8f8f8 } else { RAIL_MUTED }))
                             .child(entry.pronunciation()),
                     )
                     .on_click(cx.listener(move |desk, _, _, cx| desk.select(position, cx))),
@@ -261,7 +250,7 @@ impl Desk {
                             .gap_1()
                             .text_size(px(11.))
                             .text_color(rgb(RAIL_MUTED))
-                            .hover(|s| s.bg(rgb(0x35393f)))
+                            .hover(|s| s.bg(rgba(0xffffff14)))
                             .child(icon!("chevron-right", 9., RAIL_MUTED))
                             .child(div().truncate().child(caption.to_owned()))
                             .on_click(cx.listener(move |desk, _, _, cx| {
