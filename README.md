@@ -1,0 +1,39 @@
+# Leafdict
+
+A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Windows. The dictionary ships inside the executable: no API key, account, or first-run download.
+
+![Leafdict looking up “by the way” in its native Linux window](docs/lookup.png)
+
+## Run
+
+Install current stable Rust and the native build tools for your system. From this directory run `cargo run --release`. Use `cargo test` for the test suite. The initial build downloads GPUI and its dependencies.
+
+- **Linux:** X11 or Wayland, a Vulkan-capable graphics driver, a standard UI font and a CJK font. On Ubuntu install `build-essential pkg-config cmake libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev fonts-dejavu-core fonts-noto-cjk`.
+- **macOS:** install Xcode and its Metal toolchain (`xcrun -sdk macosx metal --version` should succeed).
+- **Windows:** use the MSVC Rust toolchain with Visual Studio C++ Build Tools and a Windows SDK.
+
+## Try it
+
+1. Search **tea**, **茶**, or **cha2**. English lookup searches the English meanings of Chinese headwords; it is not a separate English learner’s dictionary. Chinese lookup accepts either script. Pinyin also accepts unnumbered syllables without spaces, e.g. **lvcha**.
+2. Click a result or press **Enter** to add it to History. **↑ / ↓** select adjacent results; **Ctrl+K** (**⌘K** on macOS) focuses lookup. Search returns up to 64 ranked matches.
+3. Use the indented links in the word index to jump to definitions, word forms, or bilingual examples where available. Click a section heading to collapse it.
+4. Choose **Save word**, then **Flashcards**. Recall the meaning, reveal it, and advance through the saved words. Remove a word with **Saved · remove**.
+5. Click a **Familiarity** star to rate the entry from New to Mastered. Click the same star again to clear it. New flashcard sessions start with unrated words, then the least familiar; changing a rating during review won’t shuffle the current session.
+6. Use **Add note** for a personal reminder. **Enter** saves; **Esc** cancels. Leaving the entry or closing the window saves the edit. Save a blank note to remove it. Notes and stars are local to the dictionary entry, independent of whether you bookmark it, and stay hidden until you reveal a flashcard.
+
+[See an entry with a personal note and familiarity rating](docs/study-notes.png).
+
+History (last 100 distinct lookups), the word book, notes, and familiarity ratings are saved locally in `Leafdict/library.json` under the platform’s local data directory. Existing libraries load without conversion. If that file cannot be read, the app leaves it untouched and shows a session-only notice.
+
+[See a revealed flashcard](docs/review.png). In Flashcards, Enter reveals the reading and meanings; press Enter again to advance.
+
+## Research and scope
+
+[Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, system-wide selection, pronunciation audio, or MDX import.
+
+## Credits
+
+- Toolbar and navigation glyphs: Lucide, bundled from the GPUI fork. See `assets/icons/LICENSE`. Bilingual example sentences are original to Leafdict and currently cover a small selection of entries.
+
+- Native rendering and desktop backends: [KevinWang15/gpui](https://github.com/KevinWang15/gpui), pinned to RedSnap’s tested revision. The IME-aware search control in `src/query_field.rs` is adapted from [RedSnap](https://github.com/KevinWang15/redsnap/blob/51a7e7ffef882d9ee97540b503dc38d6a65bb00a/crates/app/src/launcher/query_field.rs), which adapts GPUI’s input example.
+- Dictionary: unmodified [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict), maintained by CC-CEDICT contributors and published by MDBG, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Original credits, license, snapshot date, and entry count are in the header of `data/cedict.txt`. The English meanings and pinyin displayed in Leafdict come from that dataset.

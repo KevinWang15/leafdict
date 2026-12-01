@@ -1,0 +1,270 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+macro_rules! secondary {
+    ($key:literal) => {
+        if cfg!(target_os = "macos") {
+            concat!("cmd-", $key)
+        } else {
+            concat!("ctrl-", $key)
+        }
+    };
+}
+
+mod lexicon;
+mod library;
+mod query_field;
+use gpui::{prelude::*, *};
+use lexicon::Lexicon;
+use library::Library;
+use query_field::{QueryChanged, QueryField};
+use std::{collections::HashMap, path::PathBuf};
+
+actions!(leafdict, [Find, Next, Previous, Open, CancelNote]);
+const INK: u32 = 0x263444;
+const MUTED: u32 = 0x657380;
+const LINE: u32 = 0xd8dde2;
+const DATA: &str = include_str!("../data/cedict.txt");
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Search,
+    Saved,
+    History,
+    Review,
+}
+
+struct Desk {
+    lex: Lexicon,
+    ids: HashMap<&'static str, usize>,
+    field: Entity<QueryField>,
+    note_editor: Option<(&'static str, Entity<QueryField>)>,
+    focus: FocusHandle,
+    page: Page,
+    hits: Vec<usize>,
+    cursor: usize,
+    library: Library,
+    path: Option<PathBuf>,
+    warning: Option<String>,
+    revealed: bool,
+    list_scroll: ScrollHandle,
+    article_scroll: ScrollHandle,
+    expanded: [bool; 3],
+}
+
+impl Desk {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let lex = Lexicon::load(DATA);
+        let ids = lex
+            .0
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| (entry.key, index))
+            .collect();
+        let field = cx.new(|cx| QueryField::new("English, 汉字, or pinyin…", cx));
+        window.focus(&field.read(cx).focus_handle(cx), cx);
+        cx.subscribe(&field, |desk: &mut Self, _, _: &QueryChanged, cx| {
+            desk.navigate(Page::Search, cx);
+        })
+        .detach();
+        let mut path = dirs::data_local_dir().map(|dir| dir.join("Leafdict").join("library.json"));
+        let (library, warning) = match path.as_ref().map(|file| Library::load(file)) {
+            Some(Ok(library)) => (library, None),
+            result => {
+                path = None;
+                (
+                    Library::default(),
+                    Some(format!(
+                        "Session only • {}",
+                        result
+                            .and_then(|result| result.err())
+                            .map(|err| err.to_string())
+                            .unwrap_or_else(|| "No data directory".into())
+                    )),
+                )
+            }
+        };
+        let mut desk = Self {
+            lex,
+            ids,
+            field,
+            note_editor: None,
+            focus: cx.focus_handle(),
+            page: Page::Search,
+            hits: vec![],
+            cursor: 0,
+            library,
+            path,
+            warning,
+            revealed: false,
+            list_scroll: ScrollHandle::new(),
+            article_scroll: ScrollHandle::new(),
+            expanded: [true; 3],
+        };
+        desk.navigate(Page::Search, cx);
+        desk
+    }
+
+    fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.finish_note(cx);
+        self.page = page;
+        self.hits = match page {
+            Page::Search => {
+                let query = self.field.read(cx).query();
+                if query.trim().is_empty() {
+                    ["茶", "學習", "字典", "旅行", "月亮", "森林", "朋友"]
+                        .iter()
+                        .filter_map(|word| {
+                            self.lex
+                                .0
+                                .iter()
+                                .position(|entry| entry.traditional == *word)
+                        })
+                        .collect()
+                } else {
+                    self.lex.search(&query)
+                }
+            }
+            Page::Review => self
+                .library
+                .review_order()
+                .into_iter()
+                .filter_map(|key| self.ids.get(key).copied())
+                .collect(),
+            Page::History | Page::Saved => {
+                let words = if page == Page::History {
+                    &self.library.recent
+                } else {
+                    &self.library.saved
+                };
+                words
+                    .iter()
+                    .filter_map(|key| self.ids.get(key.as_str()).copied())
+                    .collect()
+            }
+        };
+        self.list_scroll.scroll_to_item(0);
+        self.article_scroll.set_offset(Point::default());
+        self.expanded = [true; 3];
+        self.cursor = 0;
+        self.revealed = false;
+        cx.notify();
+    }
+
+    fn persist(&mut self) {
+        if let Some(path) = &self.path {
+            self.warning = self
+                .library
+                .write(path)
+                .err()
+                .map(|err| format!("Not saved • {err}"));
+        }
+    }
+
+    fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.finish_note(cx);
+        if let Some(&id) = self.hits.get(index) {
+            self.cursor = index;
+            self.article_scroll.set_offset(Point::default());
+            self.expanded = [true; 3];
+            self.list_scroll.scroll_to_item(index);
+            self.revealed = false;
+            if self.page == Page::Search {
+                self.library.visit(self.lex.0[id].key);
+                self.persist();
+            }
+            cx.notify();
+        }
+    }
+
+    fn toggle(&mut self, cx: &mut Context<Self>) {
+        if let Some(&id) = self.hits.get(self.cursor) {
+            self.library.toggle(self.lex.0[id].key);
+            self.persist();
+            if self.page == Page::Saved {
+                self.navigate(Page::Saved, cx);
+            }
+            cx.notify();
+        }
+    }
+
+    fn advance_card(&mut self, cx: &mut Context<Self>) {
+        if self.hits.is_empty() {
+            return;
+        }
+        if self.revealed {
+            self.select((self.cursor + 1) % self.hits.len(), cx);
+        } else {
+            self.revealed = true;
+            cx.notify();
+        }
+    }
+
+    fn edit_note(&mut self, key: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = cx.new(|cx| {
+            QueryField::with_text(
+                "A reminder or example of your own…",
+                self.library.note(key),
+                cx,
+            )
+        });
+        window.focus(&editor.read(cx).focus_handle(cx), cx);
+        self.note_editor = Some((key, editor));
+        cx.notify();
+    }
+
+    fn finish_note(&mut self, cx: &mut Context<Self>) {
+        if let Some((key, editor)) = self.note_editor.take() {
+            let text = editor.read(cx).query();
+            if self.library.note(key) != text.trim() {
+                self.library.set_note(key, &text);
+                self.persist();
+            }
+            cx.notify();
+        }
+    }
+}
+
+mod desk_ui;
+
+fn main() {
+    gpui_platform::application().run(|cx| {
+        query_field::bind_keys(cx);
+        cx.bind_keys([
+            KeyBinding::new(secondary!("k"), Find, Some("Leafdict")),
+            KeyBinding::new("up", Previous, Some("Leafdict")),
+            KeyBinding::new("down", Next, Some("Leafdict")),
+            KeyBinding::new("enter", Open, Some("Leafdict")),
+            KeyBinding::new("escape", CancelNote, Some("NoteEditor")),
+        ]);
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(920.), px(650.)),
+                cx,
+            ))),
+            window_min_size: Some(size(px(640.), px(450.))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Leafdict".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        cx.open_window(options, |window, cx| {
+            let desk = cx.new(|cx| Desk::new(window, cx));
+            let weak = desk.downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
+                true
+            });
+            desk
+        })
+        .expect("open Leafdict window");
+        cx.activate(true);
+    });
+}

@@ -1,0 +1,211 @@
+pub struct Entry {
+    pub traditional: &'static str,
+    pub simplified: &'static str,
+    pub reading: &'static str,
+    pub senses: &'static str,
+    pub key: &'static str,
+    plain_reading: String,
+    english: String,
+}
+
+const TONES: [&str; 6] = ["aāáǎà", "eēéěè", "iīíǐì", "oōóǒò", "uūúǔù", "üǖǘǚǜ"];
+
+pub fn pronunciation(reading: &str) -> String {
+    reading
+        .split_whitespace()
+        .map(|syllable| {
+            let Some(tone) = syllable
+                .chars()
+                .last()
+                .and_then(|ch| ch.to_digit(10))
+                .filter(|num| (1..=5).contains(num))
+            else {
+                return syllable.to_owned();
+            };
+            let base = syllable[..syllable.len() - 1]
+                .replace("u:", "ü")
+                .replace("U:", "Ü");
+            if tone == 5 {
+                return base;
+            }
+            let lower = base.to_lowercase();
+            let vowel = lower
+                .find('a')
+                .or_else(|| lower.find('e'))
+                .or_else(|| lower.find("ou"))
+                .or_else(|| lower.rfind(['i', 'o', 'u', 'ü']));
+            let Some(index) = vowel else {
+                return syllable.to_owned();
+            };
+            let mut marked = String::new();
+            for (offset, ch) in base.char_indices() {
+                if offset == index
+                    && let Some(accent) = TONES
+                        .iter()
+                        .find(|row| row.starts_with(ch.to_lowercase().next().unwrap()))
+                        .and_then(|row| row.chars().nth(tone as usize))
+                {
+                    if ch.is_uppercase() {
+                        marked.extend(accent.to_uppercase());
+                    } else {
+                        marked.push(accent);
+                    }
+                } else {
+                    marked.push(ch);
+                }
+            }
+            marked
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn fold_reading(value: &str) -> String {
+    value
+        .to_lowercase()
+        .replace("u:", "ü")
+        .replace('v', "ü")
+        .chars()
+        .filter(|ch| !ch.is_ascii_digit() && !ch.is_whitespace())
+        .map(|ch| {
+            if ch.is_ascii() {
+                ch
+            } else {
+                TONES
+                    .iter()
+                    .find(|row| row.contains(ch))
+                    .and_then(|row| row.chars().next())
+                    .unwrap_or(ch)
+            }
+        })
+        .collect()
+}
+
+pub struct Lexicon(pub Vec<Entry>);
+
+impl Lexicon {
+    pub fn load(data: &'static str) -> Self {
+        Self(
+            data.lines()
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| {
+                    let (key, senses) = line.split_once("] /")?;
+                    let (words, reading) = key.split_once(" [")?;
+                    let (traditional, simplified) = words.split_once(' ')?;
+                    let senses = senses.trim_end_matches('/');
+                    Some(Entry {
+                        traditional,
+                        simplified,
+                        reading,
+                        senses,
+                        key,
+                        plain_reading: fold_reading(reading),
+                        english: senses.to_lowercase(),
+                    })
+                })
+                .collect(),
+        )
+    }
+
+    pub fn search(&self, query: &str) -> Vec<usize> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return vec![];
+        }
+        let plain = fold_reading(&query);
+        let mut hits = Vec::new();
+        for (index, entry) in self.0.iter().enumerate() {
+            let gloss_match = entry.english.contains(&query);
+            let rank = if entry.simplified == query || entry.traditional == query {
+                0
+            } else if entry.reading.eq_ignore_ascii_case(&query) {
+                1
+            } else if gloss_match
+                && entry
+                    .english
+                    .split('/')
+                    .any(|sense| sense == query || sense.strip_prefix("to ") == Some(&query))
+            {
+                2
+            } else if !plain.is_empty() && entry.plain_reading == plain {
+                3
+            } else if entry.simplified.starts_with(&query) || entry.traditional.starts_with(&query)
+            {
+                4
+            } else if gloss_match
+                && entry
+                    .english
+                    .split(|ch: char| !ch.is_alphanumeric())
+                    .any(|word| word == query)
+            {
+                5
+            } else if gloss_match {
+                6
+            } else if !plain.is_empty() && entry.plain_reading.starts_with(&plain) {
+                7
+            } else {
+                continue;
+            };
+            hits.push((rank, entry.simplified.len(), entry.senses.len(), index));
+        }
+        if hits.len() > 64 {
+            hits.select_nth_unstable(64);
+            hits.truncate(64);
+        }
+        hits.sort_unstable();
+        hits.into_iter().map(|hit| hit.3).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const DATA: &str = "# metadata\n茶杯 茶杯 [cha2 bei1] /teacup/\n綠茶 绿茶 [lü4 cha2] /green tea/\n茶 茶 [cha2] /tea/";
+    #[test]
+    fn search_scripts_glosses_and_readings() {
+        let lex = Lexicon::load(DATA);
+        for (query, first) in [
+            ("茶", 2),
+            ("  TEA ", 2),
+            ("cha2", 2),
+            ("lvcha", 1),
+            ("綠茶", 1),
+            ("绿茶", 1),
+            ("green tea", 1),
+        ] {
+            assert_eq!(lex.search(query)[0], first, "{query}");
+        }
+        assert!(lex.search("not-in-dictionary").is_empty());
+        assert!(lex.search("  ").is_empty());
+    }
+
+    #[test]
+    fn complete_snapshot_loads_and_common_queries_are_reachable() {
+        let data = include_str!("../data/cedict.txt");
+        let expected = data
+            .lines()
+            .find_map(|line| line.strip_prefix("#! entries="))
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        let lex = Lexicon::load(data);
+        assert_eq!(lex.0.len(), expected);
+        for query in ["dictionary", "ci2 dian3", "詞典", "词典"] {
+            let hits = lex.search(query);
+            assert!(
+                hits.iter().any(|&index| lex.0[index].simplified == "词典"),
+                "{query}"
+            );
+            assert!(hits.len() <= 64);
+        }
+    }
+
+    #[test]
+    fn tone_marks_follow_vowel_priority() {
+        assert_eq!(
+            pronunciation("liu2 shui3 Lu:4 cha2 dou4 de5"),
+            "liú shuǐ Lǜ chá dòu de"
+        );
+        assert_eq!(fold_reading("lǜ chá"), "lücha");
+    }
+}

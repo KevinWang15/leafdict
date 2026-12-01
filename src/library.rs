@@ -1,0 +1,135 @@
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, fs, io, path::Path};
+
+#[derive(Default, Deserialize, Serialize)]
+struct StudyMark {
+    note: String,
+    rating: u8,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+pub struct Library {
+    pub saved: Vec<String>,
+    pub recent: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    marks: BTreeMap<String, StudyMark>,
+}
+
+impl Library {
+    pub fn note(&self, key: &str) -> &str {
+        self.marks.get(key).map_or("", |mark| mark.note.as_str())
+    }
+
+    pub fn rating(&self, key: &str) -> u8 {
+        self.marks.get(key).map_or(0, |mark| mark.rating.min(5))
+    }
+
+    fn update_mark(&mut self, key: &str, change: impl FnOnce(&mut StudyMark)) {
+        let mark = self.marks.entry(key.to_owned()).or_default();
+        change(mark);
+        if mark.note.is_empty() && mark.rating == 0 {
+            self.marks.remove(key);
+        }
+    }
+
+    pub fn set_note(&mut self, key: &str, note: &str) {
+        self.update_mark(key, |mark| mark.note = note.trim().to_owned());
+    }
+
+    pub fn set_rating(&mut self, key: &str, rating: u8) {
+        self.update_mark(key, |mark| mark.rating = rating.min(5));
+    }
+
+    pub fn review_order(&self) -> Vec<&str> {
+        let mut words: Vec<_> = self.saved.iter().map(String::as_str).collect();
+        words.sort_by_key(|key| self.rating(key));
+        words
+    }
+    pub fn load(path: &Path) -> io::Result<Self> {
+        match fs::read(path) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(err) => Err(err),
+        }
+    }
+
+    pub fn write(&self, path: &Path) -> io::Result<()> {
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let mut file = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(&mut file, self)?;
+        file.as_file().sync_all()?;
+        file.persist(path)?;
+        Ok(())
+    }
+
+    pub fn visit(&mut self, key: &str) {
+        self.recent.retain(|word| word != key);
+        self.recent.insert(0, key.to_owned());
+        self.recent.truncate(100);
+    }
+
+    pub fn toggle(&mut self, key: &str) {
+        if self.saved.iter().any(|word| word == key) {
+            self.saved.retain(|word| word != key);
+        } else {
+            self.saved.insert(0, key.to_owned());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_upgrade_old_library_and_round_trip_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.json");
+        fs::write(&path, r#"{"saved":["茶"],"recent":["苹果"]}"#).unwrap();
+        let mut library = Library::load(&path).unwrap();
+        library.set_note("茶", "  不加糖  ");
+        library.set_rating("茶", 9);
+        library.write(&path).unwrap();
+        let mut library = Library::load(&path).unwrap();
+        assert_eq!(library.note("茶"), "不加糖");
+        assert_eq!(library.rating("茶"), 5);
+        assert_eq!(library.saved, ["茶"]);
+        assert_eq!(library.recent, ["苹果"]);
+        library.set_note("茶", "");
+        assert_eq!(library.rating("茶"), 5);
+        library.set_rating("茶", 0);
+        assert!(library.marks.is_empty());
+    }
+
+    #[test]
+    fn review_prioritizes_unrated_then_less_familiar_preserving_ties() {
+        let mut library = Library::default();
+        for key in ["one", "two", "three", "four"] {
+            library.toggle(key);
+        }
+        library.set_rating("four", 2);
+        library.set_rating("one", 2);
+        library.set_rating("two", 5);
+        assert_eq!(library.review_order(), ["three", "four", "one", "two"]);
+        assert_eq!(library.saved, ["four", "three", "two", "one"]);
+    }
+
+    #[test]
+    fn round_trip_and_update_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("profile/library.json");
+        let mut library = Library::load(&path).unwrap();
+        library.toggle("茶");
+        for word in ["茶", "旅行", "茶"] {
+            library.visit(word);
+        }
+        library.write(&path).unwrap();
+        let mut restored = Library::load(&path).unwrap();
+        assert_eq!(restored.saved, ["茶"]);
+        assert_eq!(restored.recent, ["茶", "旅行"]);
+        restored.toggle("茶");
+        restored.write(&path).unwrap();
+        assert!(Library::load(&path).unwrap().saved.is_empty());
+    }
+}
