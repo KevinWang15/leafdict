@@ -2,9 +2,11 @@
 
 A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Windows. The dictionary ships inside the executable: no API key, account, or first-run download.
 
-![Leafdict looking up “by the way” in its native Linux window](docs/lookup.png)
+![Leafdict showing “write” and its word forms in the native Linux window](docs/lookup.png)
 
 ## Run
+
+For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
 
 Install current stable Rust and the native build tools for your system. From this directory run `cargo run --release`. Use `cargo test` for the test suite. The initial build downloads GPUI and its dependencies.
 
@@ -28,13 +30,19 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 
 [See a revealed flashcard](docs/review.png). **Flashcards** opens the due queue. Enter reveals an answer. Choose **Again** to revisit it in ten minutes, or **Remembered** for intervals of 1, 3, 7, 14, 30, 60 and 120 days. **Practice all** includes every saved word and does not change due dates. In free practice, Enter reveals and advances.
 
-## Research and scope
+## Import, export, and shortcuts
+
+**Backups:** Close Leafdict before copying its local `Leafdict` data folder. Restore the whole folder to migrate both your study records and installed books. On Linux it is normally `~/.local/share/Leafdict`; on macOS `~/Library/Application Support/Leafdict`; on Windows `%LOCALAPPDATA%\Leafdict`. No cloud account is involved.
+
+To share just vocabulary, use **Word book → Copy TSV**. Paste into a UTF-8 `.tsv` file or a spreadsheet. This exports the available entries and definitions, without private notes or review history.
 
 **Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
 
 **Bring your own dictionary:** Open **Books**, use **Browse…** or paste a file path and press Enter. Try the included `docs/Travel.tsv`. A UTF-8 TSV has one headword, a tab, and a definition per line; repeated headwords add senses, and literal `\n` starts a new line. StarDict imports use a `.ifo` with `sametypesequence=m`, a 32-bit `.idx` (or `.idx.gz`), and `.dict` (or `.dict.dz`) beside it. Only indexed plain-text entries are imported, not synonyms or media. Each book is limited to 64 MiB of expanded data and 300,000 headwords. Reimporting the same filename updates that book without changing saved entry keys. Removing it deletes only the installed copy, not the original or your notes.
 
 **Pronunciation:** Click **Listen** beside the reading. Leafdict synthesizes the headword locally in English or Mandarin. Install `espeak-ng` on Linux; on macOS and Windows, install a matching system voice. This is synthesized speech, not a recording.
+
+## Research and scope
 
 [Eudic’s lookup guide](https://docs.eudic.net/1/shi-yong-zhi-yin/dan-ci-cha-xun) and [desktop listing](https://apps.apple.com/cn/app/id402380914?mt=12) describe searchable dictionaries, vocabulary books, history, and flashcard review. Leafdict implements that lookup → save → recall workflow. It is independent of Eudic and does not include its dictionaries, cloud sync, screen OCR, or MDX import.
 

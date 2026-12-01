@@ -11,17 +11,23 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev mesa-vulkan-drivers fonts-dejavu-core fonts-noto-cjk xvfb xauth dbus
       - if: runner.os == 'macOS'
         run: xcrun -sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - run: cargo fmt --check
       - run: cargo test --locked
       - run: cargo build --release --locked
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a dbus-run-session -- python tools/smoke_linux.py target/release/leafdict
+      - run: python tools/package.py
       - uses: actions/upload-artifact@v4
         with:
           name: Leafdict-${{ runner.os }}
-          path: |
-            target/release/leafdict
-            target/release/leafdict.exe
+          path: target/packages/*.zip
+          if-no-files-found: error
