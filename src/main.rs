@@ -10,6 +10,8 @@ macro_rules! secondary {
     };
 }
 
+mod catalog;
+mod import;
 mod lexicon;
 mod library;
 mod query_field;
@@ -30,12 +32,14 @@ enum Page {
     Saved,
     History,
     Review,
+    Dictionaries,
 }
 
 struct Desk {
     lex: Lexicon,
     ids: HashMap<SharedString, usize>,
     field: Entity<QueryField>,
+    catalog: catalog::Catalog,
     note_editor: Option<(usize, Entity<QueryField>)>,
     focus: FocusHandle,
     page: Page,
@@ -52,7 +56,8 @@ struct Desk {
 
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let lex = Lexicon::bundled();
+        let mut lex = Lexicon::bundled();
+        let catalog = catalog::Catalog::load(&mut lex, cx);
         let ids = lex
             .0
             .iter()
@@ -86,6 +91,7 @@ impl Desk {
             lex,
             ids,
             field,
+            catalog,
             note_editor: None,
             focus: cx.focus_handle(),
             page: Page::Search,
@@ -107,6 +113,7 @@ impl Desk {
         self.finish_note(cx);
         self.page = page;
         self.hits = match page {
+            Page::Dictionaries => Vec::new(),
             Page::Search => {
                 let query = self.field.read(cx).query();
                 if query.trim().is_empty() {

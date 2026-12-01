@@ -29,7 +29,7 @@ fn gradient(top: u32, bottom: u32) -> Background {
     )
 }
 
-fn button(id: &'static str) -> Stateful<Div> {
+pub(super) fn button(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -130,6 +130,13 @@ impl Desk {
                 "History",
                 0x827291,
                 icon!("clock", 19., 0xffffff),
+            ),
+            (
+                Page::Dictionaries,
+                "catalog",
+                "Books",
+                0x527c7c,
+                icon!("book-open", 19., 0xffffff),
             ),
         ] {
             let active = self.page == page;
@@ -716,6 +723,8 @@ impl Render for Desk {
                 if desk.note_editor.is_some() {
                     desk.finish_note(cx);
                     window.focus(&desk.focus, cx);
+                } else if desk.page == Page::Dictionaries {
+                    desk.import_typed_path(cx);
                 } else if desk.page == Page::Review {
                     desk.advance_card(cx)
                 } else {
@@ -728,8 +737,16 @@ impl Render for Desk {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.page != Page::Review, |body| body.child(self.index(cx)))
-                    .child(self.reading_pane(cx)),
+                    .when(
+                        self.page != Page::Review && self.page != Page::Dictionaries,
+                        |body| body.child(self.index(cx)),
+                    )
+                    .when(self.page != Page::Dictionaries, |body| {
+                        body.child(self.reading_pane(cx))
+                    })
+                    .when(self.page == Page::Dictionaries, |body| {
+                        body.child(self.catalog_view(cx))
+                    }),
             )
             .child(
                 div()
