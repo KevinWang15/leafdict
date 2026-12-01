@@ -5,6 +5,24 @@ use std::{collections::BTreeMap, fs, io, path::Path};
 struct StudyMark {
     note: String,
     rating: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review: Option<Review>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Review {
+    next: u64,
+    step: usize,
+}
+
+pub const DAY: u64 = 86_400;
+const INTERVALS: [u64; 7] = [1, 3, 7, 14, 30, 60, 120];
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -27,7 +45,7 @@ impl Library {
     fn update_mark(&mut self, key: &str, change: impl FnOnce(&mut StudyMark)) {
         let mark = self.marks.entry(key.to_owned()).or_default();
         change(mark);
-        if mark.note.is_empty() && mark.rating == 0 {
+        if mark.note.is_empty() && mark.rating == 0 && mark.review.is_none() {
             self.marks.remove(key);
         }
     }
@@ -44,6 +62,32 @@ impl Library {
         let mut words: Vec<_> = self.saved.iter().map(String::as_str).collect();
         words.sort_by_key(|key| self.rating(key));
         words
+    }
+
+    pub fn due(&self, key: &str) -> u64 {
+        self.marks
+            .get(key)
+            .and_then(|mark| mark.review.as_ref())
+            .map_or(0, |review| review.next)
+    }
+
+    pub fn grade(&mut self, key: &str, remembered: bool, now: u64) {
+        self.update_mark(key, |mark| {
+            let step = mark
+                .review
+                .as_ref()
+                .map_or(0, |review| review.step)
+                .min(INTERVALS.len() - 1);
+            let (delay, step) = if remembered {
+                (INTERVALS[step] * DAY, (step + 1).min(INTERVALS.len() - 1))
+            } else {
+                (600, 0)
+            };
+            mark.review = Some(Review {
+                next: now.saturating_add(delay),
+                step,
+            });
+        });
     }
     pub fn load(path: &Path) -> io::Result<Self> {
         match fs::read(path) {
@@ -81,6 +125,24 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn due_dates_survive_restart_and_again_resets_interval() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("lib.json");
+        let mut library = Library::default();
+        assert_eq!(library.due("tea"), 0);
+        library.grade("tea", true, 1000);
+        assert_eq!(library.due("tea"), 1000 + DAY);
+        library.write(&file).unwrap();
+        let mut library = Library::load(&file).unwrap();
+        library.grade("tea", true, 1000 + DAY);
+        assert_eq!(library.due("tea"), 1000 + 4 * DAY);
+        library.grade("tea", false, 5000);
+        assert_eq!(library.due("tea"), 5600);
+        library.grade("tea", true, 5600);
+        assert_eq!(library.due("tea"), 5600 + DAY);
+    }
 
     #[test]
     fn marks_upgrade_old_library_and_round_trip_independently() {

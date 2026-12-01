@@ -49,6 +49,7 @@ struct Desk {
     path: Option<PathBuf>,
     warning: Option<String>,
     revealed: bool,
+    due_only: bool,
     list_scroll: ScrollHandle,
     article_scroll: ScrollHandle,
     expanded: [bool; 3],
@@ -101,6 +102,7 @@ impl Desk {
             path,
             warning,
             revealed: false,
+            due_only: true,
             list_scroll: ScrollHandle::new(),
             article_scroll: ScrollHandle::new(),
             expanded: [true; 3],
@@ -112,6 +114,7 @@ impl Desk {
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.finish_note(cx);
         self.page = page;
+        let now = library::now();
         self.hits = match page {
             Page::Dictionaries => Vec::new(),
             Page::Search => {
@@ -134,6 +137,7 @@ impl Desk {
                 .library
                 .review_order()
                 .into_iter()
+                .filter(|key| !self.due_only || self.library.due(key) <= now)
                 .filter_map(|key| self.ids.get(key).copied())
                 .collect(),
             Page::History | Page::Saved => {
@@ -198,10 +202,24 @@ impl Desk {
             return;
         }
         if self.revealed {
-            self.select((self.cursor + 1) % self.hits.len(), cx);
+            if !self.due_only {
+                self.select((self.cursor + 1) % self.hits.len(), cx);
+            }
         } else {
             self.revealed = true;
             cx.notify();
+        }
+    }
+
+    fn grade(&mut self, remembered: bool, cx: &mut Context<Self>) {
+        if self.page != Page::Review || !self.due_only || !self.revealed {
+            return;
+        }
+        if let Some(&id) = self.hits.get(self.cursor) {
+            self.library
+                .grade(&self.lex.0[id].key, remembered, library::now());
+            self.persist();
+            self.navigate(Page::Review, cx);
         }
     }
 

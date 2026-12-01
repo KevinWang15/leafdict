@@ -583,6 +583,18 @@ impl Desk {
                                 )));
                             })),
                     );
+            } else if self.due_only && self.revealed {
+                tools = tools
+                    .child(
+                        button("again")
+                            .child("Again · 10 min")
+                            .on_click(cx.listener(|desk, _, _, cx| desk.grade(false, cx))),
+                    )
+                    .child(
+                        button("remembered")
+                            .child("Remembered ✓")
+                            .on_click(cx.listener(|desk, _, _, cx| desk.grade(true, cx))),
+                    );
             } else {
                 tools = tools.child(
                     button("reveal")
@@ -676,6 +688,43 @@ impl Desk {
                     body = body.child(self.section(2, SECTIONS[2], sentences, cx));
                 }
             }
+        } else if review
+            && self.due_only
+            && self
+                .library
+                .saved
+                .iter()
+                .any(|key| self.ids.contains_key(key.as_str()))
+        {
+            let next = self
+                .library
+                .saved
+                .iter()
+                .filter(|key| self.ids.contains_key(key.as_str()))
+                .map(|key| self.library.due(key))
+                .min()
+                .unwrap_or(0);
+            let minutes = next.saturating_sub(library::now()).div_ceil(60);
+            let when = if minutes == 0 {
+                "now".into()
+            } else if minutes < 1440 {
+                format!("in {minutes} min")
+            } else {
+                format!("in {} days", minutes.div_ceil(1440))
+            };
+            body = body.child(
+                div()
+                    .p_4()
+                    .child(div().text_xl().child("All caught up"))
+                    .child(div().my_2().child(format!(
+                        "Next review {when}. You can still practice without changing the schedule."
+                    )))
+                    .child(
+                        button("refresh-due").child("Check due cards").on_click(
+                            cx.listener(|desk, _, _, cx| desk.navigate(Page::Review, cx)),
+                        ),
+                    ),
+            );
         } else {
             body = body.child(div().p_4().child(match self.page {
                 Page::Search => "No matching entries. Try another word or pinyin spelling.",
@@ -689,6 +738,40 @@ impl Desk {
             .flex()
             .flex_col()
             .child(ribbon)
+            .when(review, |pane| {
+                pane.child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .border_b_1()
+                        .border_color(rgb(LINE))
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(rgb(MUTED))
+                                .child(if self.due_only {
+                                    format!("Due review · {} remaining", self.hits.len())
+                                } else {
+                                    format!("Free practice · {} cards", self.hits.len())
+                                }),
+                        )
+                        .child(
+                            button("switch-practice")
+                                .child(if self.due_only {
+                                    "Practice all"
+                                } else {
+                                    "Review due"
+                                })
+                                .on_click(cx.listener(|desk, _, _, cx| {
+                                    desk.due_only = !desk.due_only;
+                                    desk.navigate(Page::Review, cx);
+                                })),
+                        ),
+                )
+            })
             .child(body)
     }
 }

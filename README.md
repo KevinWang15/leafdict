@@ -25,7 +25,7 @@ Install current stable Rust and the native build tools for your system. From thi
 
 History (last 100 distinct lookups), the word book, notes, and familiarity ratings are saved locally in `Leafdict/library.json` under the platform’s local data directory. Existing libraries load without conversion. If that file cannot be read, the app leaves it untouched and shows a session-only notice.
 
-[See a revealed flashcard](docs/review.png). In Flashcards, Enter reveals the reading and meanings; press Enter again to advance.
+[See a revealed flashcard](docs/review.png). **Flashcards** opens the due queue. Enter reveals an answer. Choose **Again** to revisit it in ten minutes, or **Remembered** for intervals of 1, 3, 7, 14, 30, 60 and 120 days. **Practice all** includes every saved word and does not change due dates. In free practice, Enter reveals and advances.
 
 ## Research and scope
 
