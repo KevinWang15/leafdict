@@ -77,29 +77,30 @@ impl Desk {
             .border_color(rgb(LINE))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .pl(px(if mac_lights { 79. } else { 14. }))
+            .gap(px(9.))
+            .pl(px(if mac_lights { 79. } else { 13. }))
             .when(
                 !mac_lights || self.sidebar_width(window) >= px(195.),
-                |brand| brand.child(img(navigation::LOGO.clone()).size(px(21.))),
+                |brand| brand.child(img(navigation::LOGO.clone()).size(px(25.))),
             )
             .child(
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(3.))
+                    .gap(px(5.))
                     .child(
                         div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(14.5))
+                            .font_weight(FontWeight::LIGHT)
+                            .text_size(px(15.5))
+                            .line_height(px(20.))
                             .child("Leafdict"),
                     )
                     .child(
                         div()
-                            .mt(px(1.))
-                            .size(px(5.5))
+                            .mt(px(-1.))
+                            .size(px(6.))
                             .rounded_full()
-                            .bg(rgb(0x637e66)),
+                            .bg(rgb(0x526e55)),
                     ),
             );
         let mut bar = div()
