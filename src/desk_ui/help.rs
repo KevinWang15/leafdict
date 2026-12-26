@@ -10,17 +10,19 @@ struct ControlHint {
 impl Render for ControlHint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .w(px(260.))
+            .w(px(264.))
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(px(5.))
             .px_3()
-            .py_2()
-            .rounded(px(6.))
-            .bg(rgb(0x303030))
+            .py(px(9.))
+            .rounded(px(8.))
+            .bg(rgb(0x1f2126))
+            .border_1()
+            .border_color(rgba(0xffffff20))
             .shadow_md()
             .text_size(px(12.))
-            .text_color(rgb(0xffffff))
+            .text_color(rgb(0xfafafa))
             .child(
                 div()
                     .flex()
@@ -31,17 +33,22 @@ impl Render for ControlHint {
                     .when_some(self.shortcut, |row, shortcut| {
                         row.child(
                             div()
-                                .text_size(px(11.))
-                                .text_color(rgb(0xd7d7d7))
+                                .px(px(5.))
+                                .py(px(1.))
+                                .rounded(px(4.))
+                                .bg(rgba(0xffffff1a))
+                                .text_size(px(10.5))
+                                .text_color(rgb(0xe4e4e7))
                                 .child(shortcut),
                         )
                     }),
             )
             .child(
                 div()
-                    .w(px(236.))
+                    .w(px(240.))
                     .flex_none()
-                    .text_color(rgb(0xe8e8e8))
+                    .line_height(px(16.5))
+                    .text_color(rgb(0xd4d4d8))
                     .child(self.detail),
             )
     }

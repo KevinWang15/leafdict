@@ -1,5 +1,9 @@
 use super::*;
-use crate::{desk_ui::button, lexicon::Source};
+use crate::{
+    content::PillStyle,
+    desk_ui::{badge_pill, primary_button},
+    lexicon::Source,
+};
 use std::collections::BTreeMap;
 
 pub(super) struct Catalog {
@@ -72,6 +76,7 @@ impl Desk {
         })
         .detach();
     }
+
     pub fn mdict_path(&self, name: &str) -> Option<PathBuf> {
         self.catalog
             .directory
@@ -207,65 +212,158 @@ impl Desk {
 
     pub fn catalog_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let total = self.catalog.counts.len();
-        let mut table = div().border_1().border_color(rgb(LINE)).child(
-            div()
-                .h(px(25.))
-                .px_2()
-                .flex()
-                .items_center()
-                .gap_2()
-                .bg(rgb(0xf1f1f1))
-                .border_b_1()
-                .border_color(rgb(LINE))
-                .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(div().flex_1().child("Dictionary"))
-                .child(div().w(px(61.)).child("Format"))
-                .child(div().w(px(65.)).text_right().child("Entries"))
-                .child(div().w(px(71.))),
-        );
-        for (index, (name, count)) in self.catalog.counts.iter().enumerate() {
+        let colorful = self.library.prefs.colorful_content;
+        let mut table = div()
+            .rounded(px(10.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(rgb(LINE))
+            .bg(rgb(0xffffff))
+            .child(
+                div()
+                    .h(px(34.))
+                    .px(px(14.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .bg(rgb(0xf8fafc))
+                    .border_b_1()
+                    .border_color(rgb(LINE))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(MUTED))
+                    .child(div().flex_1().child("Dictionary"))
+                    .child(div().w(px(80.)).child("Format"))
+                    .child(div().w(px(76.)).text_right().child("Entries"))
+                    .child(div().w(px(112.))),
+            );
+        let mut rows: Vec<(&String, &usize)> = self.catalog.counts.iter().collect();
+        rows.sort_by_key(|(name, _)| {
+            (
+                !matches!(name.as_str(), "ECDICT" | "CC-CEDICT"),
+                name.as_str(),
+            )
+        });
+        for (index, (name, count)) in rows.into_iter().enumerate() {
             let bundled = matches!(name.as_str(), "CC-CEDICT" | "ECDICT");
-            let kind = if bundled {
-                "Built-in"
+            let (kind, pill_style) = if bundled {
+                (
+                    "Built-in",
+                    if colorful {
+                        if name == "CC-CEDICT" {
+                            PillStyle::new(0xecfdf5, 0xa7f3d0, 0x065f46)
+                        } else {
+                            PillStyle::new(0xeef2ff, 0xc7d2fe, 0x3730a3)
+                        }
+                    } else {
+                        PillStyle::MONO
+                    },
+                )
             } else if mdict::is_book(name) {
-                "MDict"
+                (
+                    "MDict",
+                    if colorful {
+                        PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+                    } else {
+                        PillStyle::MONO
+                    },
+                )
             } else if name.to_ascii_lowercase().ends_with(".ifo") {
-                "StarDict"
+                (
+                    "StarDict",
+                    if colorful {
+                        PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+                    } else {
+                        PillStyle::MONO
+                    },
+                )
             } else {
-                "TSV"
+                (
+                    "TSV",
+                    if colorful {
+                        PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1)
+                    } else {
+                        PillStyle::MONO
+                    },
+                )
             };
             let owned = name.clone();
+            let confirming = self.catalog.pending_remove.as_ref() == Some(name);
+            let is_last = index + 1 == total;
             table = table.child(
                 div()
-                    .px_2()
-                    .h(px(31.))
+                    .px(px(14.))
+                    .h(px(44.))
                     .flex()
-                    .gap_2()
+                    .gap(px(12.))
                     .items_center()
-                    .bg(rgb(if index % 2 == 0 { 0xffffff } else { 0xf7f7f7 }))
-                    .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-                    .child(div().w(px(61.)).text_color(rgb(MUTED)).child(kind))
-                    .child(div().w(px(65.)).text_right().child(grouped(*count)))
+                    .when(!is_last, |row| row.border_b_1().border_color(rgb(0xf1f5f9)))
+                    .hover(|row| row.bg(rgb(0xfafbfc)))
                     .child(
                         div()
-                            .w(px(71.))
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(INK))
+                            .child(name.clone()),
+                    )
+                    .child(
+                        div()
+                            .w(px(80.))
                             .flex()
+                            .items_center()
+                            .child(badge_pill(kind, pill_style)),
+                    )
+                    .child(
+                        div()
+                            .w(px(76.))
+                            .text_right()
+                            .text_size(px(13.))
+                            .text_color(rgb(0x475569))
+                            .child(grouped(*count)),
+                    )
+                    .child(
+                        div()
+                            .w(px(112.))
+                            .flex()
+                            .items_center()
                             .justify_end()
+                            .gap(px(6.))
+                            .when(!bundled && confirming, |cell| {
+                                cell.child(
+                                    div()
+                                        .id(("cancel-remove", index))
+                                        .cursor_pointer()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(MUTED))
+                                        .hover(|s| s.text_color(rgb(INK)))
+                                        .child("Cancel")
+                                        .on_click(cx.listener(|desk, _, _, cx| {
+                                            desk.catalog.pending_remove = None;
+                                            cx.notify();
+                                        })),
+                                )
+                            })
                             .when(!bundled, |cell| {
                                 cell.child(
                                     div()
                                         .id(("remove-book", index))
+                                        .cursor_pointer()
+                                        .px(px(8.))
+                                        .py(px(3.))
+                                        .rounded(px(5.))
                                         .text_size(px(12.))
-                                        .text_color(rgb(0x875340))
-                                        .hover(|s| s.underline())
-                                        .child(
-                                            if self.catalog.pending_remove.as_ref() == Some(name) {
-                                                "Confirm"
-                                            } else {
-                                                "Remove…"
-                                            },
-                                        )
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .when(confirming, |btn| {
+                                            btn.bg(rgb(0xbe123c)).text_color(rgb(0xffffff))
+                                        })
+                                        .when(!confirming, |btn| {
+                                            btn.text_color(rgb(0xb91c1c))
+                                                .hover(|s| s.bg(rgb(0xfff1f2)))
+                                        })
+                                        .child(if confirming { "Confirm" } else { "Remove" })
                                         .on_click(cx.listener(move |desk, _, _, cx| {
                                             desk.remove_book(&owned, cx)
                                         })),
@@ -274,57 +372,164 @@ impl Desk {
                     ),
             );
         }
+
+        let is_error = self.catalog.message.starts_with("Couldn")
+            || self.catalog.message.starts_with("Could not")
+            || self.catalog.message.starts_with("Some dictionaries")
+            || self.catalog.message.starts_with("No local")
+            || self.catalog.message.starts_with("File picker");
+        let is_added = self.catalog.message.starts_with("Added ");
+
         div()
             .id("books-pane")
             .overflow_y_scroll()
-            .scrollbar_color(rgb(MUTED))
+            .scrollbar_color(rgb(0x9ca3af))
             .flex_1()
-            .p_4()
+            .px(px(28.))
+            .py(px(24.))
             .child(
                 div()
-                    .text_size(px(19.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Dictionaries"),
-            )
-            .child(
-                div()
-                    .mt_1()
-                    .mb_3()
-                    .text_sm()
-                    .text_color(rgb(MUTED))
-                    .child(format!(
-                        "{total} dictionaries  ·  {} entries",
-                        grouped(self.lex.0.len())
-                    )),
-            )
-            .child(table)
-            .child(
-                div()
-                    .mt_5()
-                    .pb_1()
-                    .border_b_1()
-                    .border_color(rgb(LINE))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Add a dictionary"),
-            )
-            .child(div().mt_2().text_sm().text_color(rgb(MUTED)).child(
-                "Browse for an MDX, StarDict (.ifo), or TSV file. MDX books open in place: keep the original file and its MDD companions together.",
-            ))
-            .child(
-                div()
-                    .mt_2()
+                    .max_w(px(680.))
                     .flex()
-                    .items_center()
+                    .flex_col()
                     .child(
-                        button("browse-book")
-                            .aria_label("Browse for a dictionary")
-                            .child("Browse…")
-                            .when(self.catalog.importing || self.catalog.choosing, |button| button.opacity(0.5))
-                            .when(!self.catalog.importing && !self.catalog.choosing, |button| button.on_click(cx.listener(|desk, _, _, cx| desk.browse_book(cx)))),
+                        div()
+                            .flex()
+                            .items_baseline()
+                            .justify_between()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .text_size(px(22.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(INK))
+                                    .child("Dictionaries"),
+                            )
+                            .child(badge_pill(
+                                format!(
+                                    "{total} books · {} entries",
+                                    grouped(self.lex.0.len())
+                                ),
+                                PillStyle::MONO,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .mt(px(4.))
+                            .mb(px(16.))
+                            .text_size(px(13.))
+                            .text_color(rgb(MUTED))
+                            .child("All bundled and linked dictionaries are searchable offline."),
+                    )
+                    .child(table)
+                    .child(
+                        div()
+                            .mt(px(20.))
+                            .p(px(18.))
+                            .rounded(px(10.))
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .bg(rgb(0xf9fafb))
+                            .flex()
+                            .flex_col()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_size(px(14.))
+                                            .text_color(rgb(INK))
+                                            .child("Add a dictionary"),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .child(badge_pill(
+                                                "MDX + MDD",
+                                                if colorful {
+                                                    PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+                                                } else {
+                                                    PillStyle::MONO
+                                                },
+                                            ))
+                                            .child(badge_pill(
+                                                "StarDict .ifo",
+                                                if colorful {
+                                                    PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+                                                } else {
+                                                    PillStyle::MONO
+                                                },
+                                            ))
+                                            .child(badge_pill(
+                                                "TSV",
+                                                if colorful {
+                                                    PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1)
+                                                } else {
+                                                    PillStyle::MONO
+                                                },
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .line_height(px(19.))
+                                    .text_color(rgb(MUTED))
+                                    .child("Browse for an MDX, StarDict (.ifo), or TSV file. MDX books stay linked in place with their companion MDD images, recordings, and CSS stylesheets."),
+                            )
+                            .child(
+                                div()
+                                    .pt(px(2.))
+                                    .flex()
+                                    .items_center()
+                                    .child(
+                                        primary_button("browse-book")
+                                            .aria_label("Browse for a dictionary")
+                                            .child("Browse…")
+                                            .when(
+                                                self.catalog.importing || self.catalog.choosing,
+                                                |button| button.opacity(0.5),
+                                            )
+                                            .when(
+                                                !self.catalog.importing && !self.catalog.choosing,
+                                                |button| {
+                                                    button.on_click(cx.listener(|desk, _, _, cx| {
+                                                        desk.browse_book(cx)
+                                                    }))
+                                                },
+                                            ),
+                                    ),
+                            )
+                            .when(!self.catalog.message.is_empty(), |card| {
+                                let (bg, border, fg) = if is_error {
+                                    (0xfff1f2, 0xfecdd3, 0xbe123c)
+                                } else if is_added {
+                                    (0xecfdf5, 0xa7f3d0, 0x047857)
+                                } else {
+                                    (0xf1f5f9, 0xcbd5e1, 0x334155)
+                                };
+                                card.child(
+                                    div()
+                                        .px(px(11.))
+                                        .py(px(8.))
+                                        .rounded(px(7.))
+                                        .border_1()
+                                        .border_color(rgb(border))
+                                        .bg(rgb(bg))
+                                        .text_size(px(12.5))
+                                        .text_color(rgb(fg))
+                                        .child(self.catalog.message.clone()),
+                                )
+                            }),
                     ),
             )
-            .when(!self.catalog.message.is_empty(), |pane| {
-                pane.child(div().mt_2().text_sm().child(self.catalog.message.clone()))
-            })
     }
 }

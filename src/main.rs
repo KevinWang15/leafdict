@@ -12,6 +12,7 @@ macro_rules! secondary {
 
 mod article;
 mod catalog;
+mod content;
 mod desktop;
 mod import;
 mod lexicon;
@@ -43,12 +44,15 @@ actions!(
         ShowHistory,
         ShowDictionaries,
         ShowSettings,
-        QuitLeafdict
+        QuitLeafdict,
+        GoBack,
+        GoForward,
+        ToggleSave
     ]
 );
-const INK: u32 = 0x242424;
-const MUTED: u32 = 0x626262;
-const LINE: u32 = 0xd3d3d3;
+const INK: u32 = 0x1e2024;
+const MUTED: u32 = 0x646973;
+const LINE: u32 = 0xe2e5ea;
 
 fn grouped(value: usize) -> String {
     let digits = value.to_string();
@@ -72,6 +76,12 @@ enum Page {
     Settings,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+struct NavSnapshot {
+    query: String,
+    key: SharedString,
+}
+
 struct Desk {
     title_drag_origin: Option<Point<Pixels>>,
     sidebar_width: Option<Pixels>,
@@ -84,6 +94,8 @@ struct Desk {
     focus: FocusHandle,
     page: Page,
     last_lookup: Option<SharedString>,
+    nav_back: Vec<NavSnapshot>,
+    nav_forward: Vec<NavSnapshot>,
     hits: Vec<usize>,
     suggestions: Vec<SharedString>,
     correction_preview: bool,
@@ -121,7 +133,7 @@ impl Desk {
             .enumerate()
             .map(|(index, entry)| (entry.key.clone(), index))
             .collect();
-        let field = cx.new(|cx| QueryField::new("English, 汉字, or pinyin…", cx));
+        let field = cx.new(|cx| QueryField::new("Search English, 汉字, or pinyin…", cx));
         window.focus(&field.read(cx).focus_handle(cx), cx);
         cx.subscribe(&field, |desk: &mut Self, _, _: &QueryChanged, cx| {
             desk.navigate(Page::Search, cx);
@@ -156,6 +168,8 @@ impl Desk {
             focus: cx.focus_handle(),
             page: Page::Search,
             last_lookup: None,
+            nav_back: Vec::new(),
+            nav_forward: Vec::new(),
             hits: vec![],
             suggestions: vec![],
             correction_preview: false,
@@ -177,6 +191,88 @@ impl Desk {
         };
         desk.navigate(Page::Search, cx);
         desk
+    }
+
+    fn current_snapshot(&self, cx: &App) -> Option<NavSnapshot> {
+        let &id = self.hits.get(self.cursor)?;
+        Some(NavSnapshot {
+            query: self.field.read(cx).query(),
+            key: self.lex.0[id].key.clone(),
+        })
+    }
+
+    fn push_back(&mut self, snap: NavSnapshot) {
+        if self.nav_back.last() != Some(&snap) {
+            self.nav_back.push(snap);
+            if self.nav_back.len() > 50 {
+                self.nav_back.remove(0);
+            }
+        }
+    }
+
+    fn restore_snapshot(&mut self, snap: NavSnapshot, window: &mut Window, cx: &mut Context<Self>) {
+        self.field
+            .update(cx, |field, cx| field.set_value(snap.query, cx));
+        self.navigate(Page::Search, cx);
+        if let Some(&target_id) = self.ids.get(snap.key.as_str())
+            && let Some(pos) = self.hits.iter().position(|&id| id == target_id)
+        {
+            self.cursor = pos;
+            self.list_scroll.scroll_to_item(pos);
+        }
+        window.focus(&self.field.read(cx).focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(prev) = self.nav_back.pop() else {
+            return;
+        };
+        if let Some(current) = self.current_snapshot(cx)
+            && self.nav_forward.last() != Some(&current)
+        {
+            self.nav_forward.push(current);
+        }
+        self.restore_snapshot(prev, window, cx);
+    }
+
+    fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(next) = self.nav_forward.pop() else {
+            return;
+        };
+        if let Some(current) = self.current_snapshot(cx) {
+            self.push_back(current);
+        }
+        self.restore_snapshot(next, window, cx);
+    }
+
+    fn jump_to_term(&mut self, term: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let term = term.trim();
+        if term.is_empty() {
+            return;
+        }
+        if let Some(current) = self.current_snapshot(cx) {
+            self.push_back(current);
+            self.nav_forward.clear();
+        }
+        self.open_request(quick_lookup::Request::Lookup(term.to_owned()), window, cx);
+    }
+
+    fn saved_count(&self) -> usize {
+        self.library
+            .saved
+            .iter()
+            .filter(|key| self.ids.contains_key(key.as_str()))
+            .count()
+    }
+
+    fn due_count(&self) -> usize {
+        let now = library::now();
+        self.library
+            .saved
+            .iter()
+            .filter(|key| self.ids.contains_key(key.as_str()) && self.library.due(key) <= now)
+            .count()
     }
 
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -273,6 +369,13 @@ impl Desk {
         self.notice = None;
         self.finish_note(cx);
         if let Some(&id) = self.hits.get(index) {
+            if self.page == Page::Search
+                && self.cursor != index
+                && let Some(prev) = self.current_snapshot(cx)
+            {
+                self.push_back(prev);
+                self.nav_forward.clear();
+            }
             self.cursor = index;
             self.article_scroll.set_offset(Point::default());
             self.expanded = [true; 3];
@@ -427,8 +530,14 @@ fn main() {
             KeyBinding::new(secondary!("5"), ShowDictionaries, Some("Leafdict")),
             KeyBinding::new(secondary!(","), ShowSettings, Some("Leafdict")),
             KeyBinding::new("space", Open, Some("DesktopSettings")),
+            KeyBinding::new("space", Open, Some("ReviewFront && !QueryField")),
             KeyBinding::new(secondary!("q"), QuitLeafdict, Some("Leafdict")),
             KeyBinding::new(secondary!("k"), Find, Some("Leafdict")),
+            KeyBinding::new(secondary!("s"), ToggleSave, Some("Leafdict && !NoteEditor")),
+            KeyBinding::new(secondary!("["), GoBack, Some("Leafdict")),
+            KeyBinding::new(secondary!("]"), GoForward, Some("Leafdict")),
+            KeyBinding::new("alt-left", GoBack, Some("Leafdict && !QueryField")),
+            KeyBinding::new("alt-right", GoForward, Some("Leafdict && !QueryField")),
             KeyBinding::new(secondary!("shift-l"), LookupClipboard, Some("Leafdict")),
             KeyBinding::new("up", Previous, Some("ResultList && !NoteEditor")),
             KeyBinding::new("down", Next, Some("ResultList && !NoteEditor")),
@@ -453,6 +562,9 @@ fn main() {
             Menu::new("Lookup").items([
                 MenuItem::action("Find Word…", Find),
                 MenuItem::action("Look Up Copied Text", LookupClipboard),
+                MenuItem::separator(),
+                MenuItem::action("Back", GoBack),
+                MenuItem::action("Forward", GoForward),
             ]),
             Menu::new("View").items([
                 MenuItem::action("Dictionary", ShowDictionary),
@@ -519,10 +631,10 @@ fn show_request(request: quick_lookup::Request, cx: &mut App) {
             )),
             window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                 None,
-                size(px(920.), px(650.)),
+                size(px(960.), px(670.)),
                 cx,
             ))),
-            window_min_size: Some(size(px(640.), px(450.))),
+            window_min_size: Some(size(px(660.), px(460.))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Leafdict".into()),
                 appears_transparent: true,

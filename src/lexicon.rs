@@ -104,7 +104,7 @@ impl Entry {
 
 const TONES: [&str; 6] = ["aāáǎà", "eēéěè", "iīíǐì", "oōóǒò", "uūúǔù", "üǖǘǚǜ"];
 
-pub fn pronunciation(reading: &str) -> String {
+pub fn pinyin_syllables(reading: &str) -> Vec<(String, u8)> {
     reading
         .split_whitespace()
         .map(|syllable| {
@@ -114,13 +114,13 @@ pub fn pronunciation(reading: &str) -> String {
                 .and_then(|ch| ch.to_digit(10))
                 .filter(|num| (1..=5).contains(num))
             else {
-                return syllable.to_owned();
+                return (syllable.to_owned(), 0);
             };
             let base = syllable[..syllable.len() - 1]
                 .replace("u:", "ü")
                 .replace("U:", "Ü");
             if tone == 5 {
-                return base;
+                return (base, 5);
             }
             let lower = base.to_lowercase();
             let vowel = lower
@@ -129,7 +129,7 @@ pub fn pronunciation(reading: &str) -> String {
                 .or_else(|| lower.find("ou"))
                 .or_else(|| lower.rfind(['i', 'o', 'u', 'ü']));
             let Some(index) = vowel else {
-                return syllable.to_owned();
+                return (syllable.to_owned(), 0);
             };
             let mut marked = String::new();
             for (offset, ch) in base.char_indices() {
@@ -148,8 +148,15 @@ pub fn pronunciation(reading: &str) -> String {
                     marked.push(ch);
                 }
             }
-            marked
+            (marked, tone as u8)
         })
+        .collect()
+}
+
+pub fn pronunciation(reading: &str) -> String {
+    pinyin_syllables(reading)
+        .into_iter()
+        .map(|(syllable, _)| syllable)
         .collect::<Vec<_>>()
         .join(" ")
 }

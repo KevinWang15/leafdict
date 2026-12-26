@@ -1,0 +1,681 @@
+use crate::lexicon::{self, Entry, Source};
+use gpui::{FontWeight, HighlightStyle, UnderlineStyle, px, rgb};
+use std::ops::Range;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PillStyle {
+    pub bg: u32,
+    pub border: u32,
+    pub fg: u32,
+}
+
+impl PillStyle {
+    pub const MONO: Self = Self {
+        bg: 0xf4f4f5,
+        border: 0xd4d4d8,
+        fg: 0x3f3f46,
+    };
+
+    pub const fn new(bg: u32, border: u32, fg: u32) -> Self {
+        Self { bg, border, fg }
+    }
+}
+
+pub fn tone_color(tone: u8, colorful: bool) -> u32 {
+    if !colorful {
+        return 0x4b5563;
+    }
+    match tone {
+        1 => 0xc83737, // 1st tone: crimson
+        2 => 0x16804a, // 2nd tone: emerald
+        3 => 0x2563c9, // 3rd tone: royal blue
+        4 => 0x7c3aed, // 4th tone: violet
+        5 => 0x64748b, // neutral tone: slate
+        _ => 0x4b5563,
+    }
+}
+
+pub fn pos_style(pos: &str, colorful: bool) -> PillStyle {
+    if !colorful {
+        return PillStyle::MONO;
+    }
+    match pos.to_ascii_lowercase().as_str() {
+        "n." | "pl." | "na." => PillStyle::new(0xeff6ff, 0xbfdbfe, 0x1d4ed8),
+        "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x047857),
+        "a." | "adj." => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
+        "adv." | "ad." => PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9),
+        "prep." | "conj." | "art." => PillStyle::new(0xecfeff, 0xa5f3fc, 0x0e7490),
+        _ => PillStyle::new(0xfdf2f8, 0xfbcfe8, 0xbe185d),
+    }
+}
+
+pub fn domain_style(tag: &str, colorful: bool) -> PillStyle {
+    if !colorful {
+        return PillStyle::MONO;
+    }
+    match tag {
+        "计" | "电" | "机" | "网" => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+        "医" | "生" | "症" | "药" | "植" | "动" | "鱼" => {
+            PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c)
+        }
+        "法" | "军" | "政" => PillStyle::new(0xeef2ff, 0xc7d2fe, 0x4338ca),
+        "化" | "物" | "数" | "天" | "地" | "建" => {
+            PillStyle::new(0xf0fdfa, 0x99f6e4, 0x0f766e)
+        }
+        "经" | "商" | "财" | "体" => PillStyle::new(0xfefce8, 0xfde68a, 0xa16207),
+        "古" | "语" | "音" | "文" | "口" | "俚" | "美俚" | "俗" => {
+            PillStyle::new(0xfaf5ff, 0xe9d5ff, 0x7e22ce)
+        }
+        _ => PillStyle::new(0xf8fafc, 0xcbd5e1, 0x475569),
+    }
+}
+
+pub fn register_style(tag: &str, colorful: bool) -> PillStyle {
+    if !colorful {
+        return PillStyle::MONO;
+    }
+    match tag.to_ascii_lowercase().as_str() {
+        "idiom" | "proverb" => PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9),
+        "fig." | "lit." | "euphem." => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
+        "coll." | "slang" | "internet slang" | "dialect" | "derog." => {
+            PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c)
+        }
+        "literary" | "archaic" | "old" | "bound form" => {
+            PillStyle::new(0xfefce8, 0xfde68a, 0x92400e)
+        }
+        "tw" | "hk" | "loanword" => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+        "computing" | "math." | "physics" | "chemistry" | "medicine" | "tcm" | "botany"
+        | "anatomy" | "military" | "sports" | "music" | "law" | "linguistics" => {
+            PillStyle::new(0xf0fdfa, 0x99f6e4, 0x0f766e)
+        }
+        _ => PillStyle::new(0xf1f5f9, 0xcbd5e1, 0x475569),
+    }
+}
+
+pub fn source_style(source: &Source, colorful: bool) -> PillStyle {
+    if !colorful {
+        return PillStyle::MONO;
+    }
+    match source {
+        Source::Ecdict => PillStyle::new(0xeef2ff, 0xc7d2fe, 0x3730a3),
+        Source::Cedict => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x065f46),
+        Source::Imported(name) if crate::mdict::is_book(name) => {
+            PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+        }
+        Source::Imported(name) if name.to_ascii_lowercase().ends_with(".ifo") => {
+            PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+        }
+        Source::Imported(_) => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+    }
+}
+
+pub fn familiarity_style(rating: u8, colorful: bool) -> PillStyle {
+    if !colorful || rating == 0 {
+        return PillStyle::MONO;
+    }
+    match rating {
+        1 => PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c),
+        2 => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
+        3 => PillStyle::new(0xfefce8, 0xfde68a, 0xa16207),
+        4 => PillStyle::new(0xeff6ff, 0xbfdbfe, 0x1d4ed8),
+        _ => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x047857),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct EcdictSense {
+    pub pos: Option<String>,
+    pub domains: Vec<String>,
+    pub text: String,
+}
+
+const KNOWN_POS: &[&str] = &[
+    "n.", "v.", "vt.", "vi.", "a.", "adj.", "adv.", "ad.", "prep.", "conj.", "pron.", "art.",
+    "int.", "interj.", "num.", "aux.", "abbr.", "pl.", "pref.", "vbl.", "na.",
+];
+
+pub fn parse_ecdict_sense(raw: &str) -> EcdictSense {
+    let mut rest = raw.trim();
+    let mut pos = None;
+    if let Some(dot) = rest.find('.')
+        && dot <= 7
+    {
+        let candidate = &rest[..=dot];
+        let after = &rest[dot + 1..];
+        let valid_boundary = after.is_empty()
+            || after.starts_with(char::is_whitespace)
+            || after.starts_with('[')
+            || after.starts_with('(');
+        if valid_boundary && KNOWN_POS.iter().any(|p| p.eq_ignore_ascii_case(candidate)) {
+            pos = Some(candidate.to_ascii_lowercase());
+            rest = after.trim_start();
+        }
+    }
+    let mut domains = Vec::new();
+    while let Some(after_open) = rest.strip_prefix('[') {
+        let Some(close) = after_open.find(']') else {
+            break;
+        };
+        let inner = after_open[..close].trim();
+        let after = after_open[close + 1..].trim_start();
+        if !inner.is_empty() && inner.chars().count() <= 4 && !after.is_empty() {
+            domains.push(inner.to_owned());
+            rest = after;
+        } else {
+            break;
+        }
+    }
+    EcdictSense {
+        pos,
+        domains,
+        text: rest.to_owned(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Classifier {
+    pub simplified: String,
+    pub traditional: String,
+    pub reading: String,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct CedictSense {
+    pub tags: Vec<String>,
+    pub body: String,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ParsedCedict {
+    pub senses: Vec<CedictSense>,
+    pub classifiers: Vec<Classifier>,
+}
+
+const KNOWN_REGISTERS: &[&str] = &[
+    "literary",
+    "fig.",
+    "idiom",
+    "coll.",
+    "tw",
+    "hk",
+    "bound form",
+    "dialect",
+    "slang",
+    "loanword",
+    "old",
+    "computing",
+    "math.",
+    "lit.",
+    "onom.",
+    "medicine",
+    "archaic",
+    "internet slang",
+    "sports",
+    "physics",
+    "chemistry",
+    "name",
+    "tcm",
+    "botany",
+    "anatomy",
+    "military",
+    "music",
+    "law",
+    "linguistics",
+    "proverb",
+    "euphem.",
+    "humble",
+    "honorific",
+    "derog.",
+    "polite",
+];
+
+fn parse_classifiers(raw: &str) -> Vec<Classifier> {
+    raw.split(',')
+        .filter_map(|item| {
+            let item = item.trim();
+            if item.is_empty() {
+                return None;
+            }
+            let (chars, reading) = match item.split_once('[') {
+                Some((c, rest)) => (c.trim(), rest.trim_end_matches(']').trim()),
+                None => (item, ""),
+            };
+            let (traditional, simplified) = match chars.split_once('|') {
+                Some((t, s)) => (t.trim(), s.trim()),
+                None => (chars, chars),
+            };
+            if simplified.is_empty() {
+                return None;
+            }
+            Some(Classifier {
+                simplified: simplified.to_owned(),
+                traditional: traditional.to_owned(),
+                reading: reading.to_owned(),
+            })
+        })
+        .collect()
+}
+
+pub fn parse_cedict_senses<'a>(raw_senses: impl Iterator<Item = &'a str>) -> ParsedCedict {
+    let mut parsed = ParsedCedict::default();
+    for raw in raw_senses {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some(cl_body) = trimmed.strip_prefix("CL:") {
+            parsed.classifiers.extend(parse_classifiers(cl_body));
+            continue;
+        }
+        let mut rest = trimmed;
+        let mut tags = Vec::new();
+        while let Some(after_open) = rest.strip_prefix('(') {
+            let Some(close) = after_open.find(')') else {
+                break;
+            };
+            let inner = after_open[..close].trim();
+            let after = after_open[close + 1..].trim_start();
+            if !after.is_empty()
+                && KNOWN_REGISTERS
+                    .iter()
+                    .any(|known| known.eq_ignore_ascii_case(inner))
+            {
+                tags.push(inner.to_owned());
+                rest = after;
+            } else {
+                break;
+            }
+        }
+        parsed.senses.push(CedictSense {
+            tags,
+            body: rest.to_owned(),
+        });
+    }
+    parsed
+}
+
+fn is_cjk(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x2ebe0
+    )
+}
+
+#[derive(Debug, Default)]
+pub struct RichGloss {
+    pub text: String,
+    pub runs: Vec<(Range<usize>, HighlightStyle)>,
+    pub links: Vec<(Range<usize>, String)>,
+}
+
+/// Converts inline CC-CEDICT cross-references like `詞典|词典[ci2 dian3]` or `茶[cha2]`
+/// into readable styled text with clickable Chinese headwords and tone-marked pinyin.
+pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> RichGloss {
+    let mut out = RichGloss::default();
+    let mut cursor = 0usize;
+
+    while let Some(rel_open) = body[cursor..].find('[') {
+        let open = cursor + rel_open;
+        let Some(rel_close) = body[open + 1..].find(']') else {
+            break;
+        };
+        let close = open + 1 + rel_close;
+        let pinyin_raw = &body[open + 1..close];
+
+        // Scan backwards from `[` to find optional `Trad|Simp` or `CJK` token.
+        let before = &body[cursor..open];
+        let trimmed_end = before.trim_end_matches(' ');
+        let mut han_start = trimmed_end.len();
+        for (idx, ch) in trimmed_end.char_indices().rev() {
+            if is_cjk(ch) || ch == '|' || ch == '·' {
+                han_start = idx;
+            } else {
+                break;
+            }
+        }
+        let han_slice = &trimmed_end[han_start..];
+        let has_cjk = han_slice.chars().any(is_cjk);
+        let looks_pinyin = !pinyin_raw.is_empty()
+            && pinyin_raw.chars().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, ' ' | ':' | '\'' | ',' | '-' | 'ü' | 'Ü')
+            })
+            && pinyin_raw.chars().any(|c| c.is_ascii_digit());
+
+        if has_cjk && looks_pinyin {
+            out.text.push_str(&trimmed_end[..han_start]);
+            let simplified = han_slice
+                .split_once('|')
+                .map_or(han_slice, |(_, simp)| simp);
+            let link_start = out.text.len();
+            out.text.push_str(simplified);
+            let link_end = out.text.len();
+            let link_color = if colorful { 0x1d4ed8 } else { 0x374151 };
+            out.runs.push((
+                link_start..link_end,
+                HighlightStyle {
+                    color: Some(rgb(link_color).into()),
+                    font_weight: Some(FontWeight::MEDIUM),
+                    underline: Some(UnderlineStyle {
+                        thickness: px(1.),
+                        color: Some(rgb(if colorful { 0x93c5fd } else { 0x9ca3af }).into()),
+                        wavy: false,
+                    }),
+                    ..Default::default()
+                },
+            ));
+            out.links
+                .push((link_start..link_end, simplified.to_owned()));
+            out.text.push(' ');
+            append_pinyin(&mut out, pinyin_raw, tone_colors);
+            cursor = close + 1;
+        } else if looks_pinyin {
+            // Standalone bracketed pinyin like `(Taiwan pr. [ci2 dian3])`
+            out.text.push_str(&body[cursor..open]);
+            append_pinyin(&mut out, pinyin_raw, tone_colors);
+            cursor = close + 1;
+        } else {
+            out.text.push_str(&body[cursor..=close]);
+            cursor = close + 1;
+        }
+    }
+    out.text.push_str(&body[cursor..]);
+    out
+}
+
+fn append_pinyin(out: &mut RichGloss, raw: &str, tone_colors: bool) {
+    let syllables = lexicon::pinyin_syllables(raw);
+    for (idx, (syllable, tone)) in syllables.into_iter().enumerate() {
+        if idx > 0 {
+            out.text.push(' ');
+        }
+        let start = out.text.len();
+        out.text.push_str(&syllable);
+        let end = out.text.len();
+        out.runs.push((
+            start..end,
+            HighlightStyle {
+                color: Some(rgb(tone_color(tone, tone_colors)).into()),
+                ..Default::default()
+            },
+        ));
+    }
+}
+
+pub fn ordered_forms<'a>(entry: &'a Entry, reading: &'a str) -> Vec<(&'static str, &'a str)> {
+    if entry.source == Source::Cedict {
+        if entry.traditional.is_empty() || entry.traditional == entry.headword {
+            return Vec::new();
+        }
+        let mut forms = vec![
+            ("Simplified", entry.headword.as_str()),
+            ("Traditional", entry.traditional.as_str()),
+        ];
+        if !reading.is_empty() {
+            forms.push(("Pinyin", reading));
+        }
+        return forms;
+    }
+    const ORDER: [&str; 8] = [
+        "Base form",
+        "Third person",
+        "Past",
+        "Past participle",
+        "Present participle",
+        "Plural",
+        "Comparative",
+        "Superlative",
+    ];
+    let mut forms: Vec<(&'static str, &'a str)> = Vec::new();
+    for pair in entry.forms() {
+        if !forms.contains(&pair) {
+            forms.push(pair);
+        }
+    }
+    forms.sort_by_key(|(label, _)| {
+        ORDER
+            .iter()
+            .position(|expected| expected == label)
+            .unwrap_or(ORDER.len())
+    });
+    forms
+}
+
+pub fn highlight_term(
+    sentence: &str,
+    term: &str,
+    colorful: bool,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    if term.is_empty() {
+        return Vec::new();
+    }
+    let mut runs = Vec::new();
+    let highlight = HighlightStyle {
+        color: Some(rgb(if colorful { 0x1d4ed8 } else { 0x111827 }).into()),
+        font_weight: Some(FontWeight::SEMIBOLD),
+        background_color: colorful.then(|| rgb(0xeff6ff).into()),
+        ..Default::default()
+    };
+    if term.is_ascii() {
+        let lower_s = sentence.to_ascii_lowercase();
+        let lower_t = term.to_ascii_lowercase();
+        let mut start = 0;
+        while let Some(pos) = lower_s[start..].find(&lower_t) {
+            let abs = start + pos;
+            let end = abs + lower_t.len();
+            let left_ok = abs == 0
+                || !sentence[..abs]
+                    .chars()
+                    .next_back()
+                    .is_some_and(char::is_alphanumeric);
+            let right_ok = end == sentence.len()
+                || !sentence[end..]
+                    .chars()
+                    .next()
+                    .is_some_and(char::is_alphanumeric);
+            if left_ok && right_ok {
+                runs.push((abs..end, highlight));
+            }
+            start = end;
+        }
+    } else {
+        let mut start = 0;
+        while let Some(pos) = sentence[start..].find(term) {
+            let abs = start + pos;
+            let end = abs + term.len();
+            runs.push((abs..end, highlight));
+            start = end;
+        }
+    }
+    runs
+}
+
+pub fn examples(entry: &Entry) -> &'static [(&'static str, &'static str)] {
+    match entry.source {
+        Source::Cedict => {
+            let word = entry.headword.as_str();
+            if word == "苹果" && entry.reading != "ping2 guo3" {
+                return &[];
+            }
+            match word {
+                "顺路" => &[
+                    (
+                        "我去车站，顺路送你回家。",
+                        "I’m going to the station. I can drop you home on the way.",
+                    ),
+                    (
+                        "我们顺路去看看她吧。",
+                        "Let’s stop by and see her on the way.",
+                    ),
+                ],
+                "顺带一提" => &[
+                    (
+                        "顺带一提，图书馆星期一不开门。",
+                        "By the way, the library is closed on Mondays.",
+                    ),
+                    (
+                        "顺带一提，我也看过那本书。",
+                        "Incidentally, I’ve read that book too.",
+                    ),
+                ],
+                "茶" => &[
+                    ("这杯茶有一点儿苦。", "This cup of tea is a little bitter."),
+                    ("请坐，我给你泡茶。", "Have a seat. I’ll make you some tea."),
+                ],
+                "学习" => &[
+                    (
+                        "每天学习几个新词很有帮助。",
+                        "Learning a few new words every day is very helpful.",
+                    ),
+                    (
+                        "她正在学习中文和书法。",
+                        "She is studying Chinese and calligraphy.",
+                    ),
+                ],
+                "旅行" => &[
+                    (
+                        "秋天很适合去山里旅行。",
+                        "Autumn is a wonderful season for traveling in the mountains.",
+                    ),
+                    (
+                        "这次旅行让我认识了很多新朋友。",
+                        "This trip introduced me to many new friends.",
+                    ),
+                ],
+                "月亮" => &[(
+                    "今晚的月亮又圆又亮。",
+                    "Tonight’s moon is round and bright.",
+                )],
+                "森林" => &[(
+                    "清晨的森林里弥漫着薄雾。",
+                    "A light mist lingered in the forest at dawn.",
+                )],
+                "朋友" => &[(
+                    "周末我和几位老朋友聚了聚。",
+                    "I caught up with a few old friends over the weekend.",
+                )],
+                "词典" => &[(
+                    "我用词典查这个词。",
+                    "I use a dictionary to look up this word.",
+                )],
+                "字典" => &[(
+                    "这个字在字典的哪一页？",
+                    "What page of the character dictionary is this character on?",
+                )],
+                "辞书" => &[(
+                    "这本辞书收录了很多方言词。",
+                    "This reference dictionary includes many dialect words.",
+                )],
+                "苹果" => &[("她把苹果切成四块。", "She cut the apple into four pieces.")],
+                _ => &[],
+            }
+        }
+        Source::Ecdict => match entry.headword.as_str() {
+            "read" => &[
+                (
+                    "She likes to read a chapter before going to sleep.",
+                    "她喜欢睡前读一章书。",
+                ),
+                (
+                    "Can you read the small print at the bottom of the page?",
+                    "你能看清页面底部的小字吗？",
+                ),
+            ],
+            "write" => &[
+                (
+                    "Write down new expressions so you can review them later.",
+                    "把新表达记下来，方便以后复习。",
+                ),
+                (
+                    "He wrote a clear summary of the meeting.",
+                    "他写了一份清晰的会议纪要。",
+                ),
+            ],
+            "dictionary" => &[(
+                "An offline dictionary keeps lookup fast even without a network.",
+                "离线词典即使没有网络也能保持快速查词。",
+            )],
+            "tea" => &[("Would you care for a cup of green tea?", "想喝一杯绿茶吗？")],
+            "leaf" => &[(
+                "A maple leaf drifted onto the open notebook.",
+                "一片枫叶飘落到翻开的笔记本上。",
+            )],
+            _ => &[],
+        },
+        Source::Imported(_) => &[],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ecdict_pos_and_domain_tags() {
+        assert_eq!(
+            parse_ecdict_sense("vt. 放弃, 抛弃"),
+            EcdictSense {
+                pos: Some("vt.".into()),
+                domains: vec![],
+                text: "放弃, 抛弃".into(),
+            }
+        );
+        assert_eq!(
+            parse_ecdict_sense("[计] 读取"),
+            EcdictSense {
+                pos: None,
+                domains: vec!["计".into()],
+                text: "读取".into(),
+            }
+        );
+        assert_eq!(
+            parse_ecdict_sense("abbr.[军] Armored Artillery Howitzer"),
+            EcdictSense {
+                pos: Some("abbr.".into()),
+                domains: vec!["军".into()],
+                text: "Armored Artillery Howitzer".into(),
+            }
+        );
+    }
+
+    #[test]
+    fn parses_cedict_classifiers_registers_and_cross_references() {
+        let parsed = parse_cedict_senses(
+            [
+                "Chinese character dictionary (contrasted with 詞典|词典[ci2 dian3])",
+                "(coll.) dictionary",
+                "CL:本[ben3],部[bu4]",
+            ]
+            .into_iter(),
+        );
+        assert_eq!(parsed.senses.len(), 2);
+        assert_eq!(parsed.senses[1].tags, vec!["coll."]);
+        assert_eq!(parsed.senses[1].body, "dictionary");
+        assert_eq!(parsed.classifiers.len(), 2);
+        assert_eq!(parsed.classifiers[0].simplified, "本");
+        assert_eq!(parsed.classifiers[0].reading, "ben3");
+
+        let gloss = format_cedict_gloss(&parsed.senses[0].body, true, true);
+        assert_eq!(
+            gloss.text,
+            "Chinese character dictionary (contrasted with 词典 cí diǎn)"
+        );
+        assert_eq!(gloss.links.len(), 1);
+        assert_eq!(&gloss.text[gloss.links[0].0.clone()], "词典");
+        assert_eq!(gloss.links[0].1, "词典");
+    }
+
+    #[test]
+    fn tone_syllables_detect_all_five_tones() {
+        let syllables = lexicon::pinyin_syllables("ma1 ma2 ma3 ma4 ma5");
+        assert_eq!(
+            syllables,
+            vec![
+                ("mā".into(), 1),
+                ("má".into(), 2),
+                ("mǎ".into(), 3),
+                ("mà".into(), 4),
+                ("ma".into(), 5),
+            ]
+        );
+    }
+}

@@ -682,13 +682,13 @@ impl Element for TextElement {
                 point(x(cursor), bounds.top()),
                 size(px(1.5), bounds.size.height),
             );
-            (None, Some(fill(caret, rgba(0x2828_28FF))))
+            (None, Some(fill(caret, rgba(0x1818_1bff))))
         } else {
             let r = Bounds::from_corners(
                 point(x(selected.start), bounds.top()),
                 point(x(selected.end), bounds.bottom()),
             );
-            (Some(fill(r, rgba(0x9999_9966))), None)
+            (Some(fill(r, rgba(0x3b82_f640))), None)
         };
         Prepaint {
             line,

@@ -25,12 +25,75 @@ pub fn now() -> u64 {
         .as_secs()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextScale {
+    Compact,
+    #[default]
+    Standard,
+    Large,
+}
+
+impl TextScale {
+    pub fn body_px(self) -> f32 {
+        match self {
+            Self::Compact => 13.0,
+            Self::Standard => 14.0,
+            Self::Large => 15.5,
+        }
+    }
+
+    pub fn line_px(self) -> f32 {
+        match self {
+            Self::Compact => 20.0,
+            Self::Standard => 22.0,
+            Self::Large => 25.0,
+        }
+    }
+
+    pub fn delta(self) -> f32 {
+        self.body_px() - 14.0
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ReadingPrefs {
+    #[serde(default = "default_true")]
+    pub colorful_content: bool,
+    #[serde(default = "default_true")]
+    pub tone_colors: bool,
+    #[serde(default)]
+    pub text_scale: TextScale,
+}
+
+impl Default for ReadingPrefs {
+    fn default() -> Self {
+        Self {
+            colorful_content: true,
+            tone_colors: true,
+            text_scale: TextScale::Standard,
+        }
+    }
+}
+
+impl ReadingPrefs {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Default, Deserialize, Serialize)]
 pub struct Library {
     pub saved: Vec<String>,
     pub recent: Vec<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     marks: BTreeMap<String, StudyMark>,
+    #[serde(default, skip_serializing_if = "ReadingPrefs::is_default")]
+    pub prefs: ReadingPrefs,
 }
 
 impl Library {
@@ -173,6 +236,16 @@ mod tests {
         assert_eq!(library.rating("茶"), 5);
         library.set_rating("茶", 0);
         assert!(library.marks.is_empty());
+        assert!(library.prefs.colorful_content);
+        assert!(library.prefs.tone_colors);
+        assert_eq!(library.prefs.text_scale, TextScale::Standard);
+        library.prefs.colorful_content = false;
+        library.prefs.text_scale = TextScale::Large;
+        library.write(&path).unwrap();
+        let reloaded = Library::load(&path).unwrap();
+        assert!(!reloaded.prefs.colorful_content);
+        assert!(reloaded.prefs.tone_colors);
+        assert_eq!(reloaded.prefs.text_scale, TextScale::Large);
     }
 
     #[test]

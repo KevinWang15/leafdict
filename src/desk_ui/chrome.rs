@@ -15,8 +15,8 @@ impl Material {
             (Self::Sidebar, WindowBackgroundAppearance::Blurred) => {
                 (21, if active { 180 } else { 196 })
             }
-            (Self::Toolbar, _) => (242, 255),
-            (Self::Sidebar, _) => (49, 255),
+            (Self::Toolbar, _) => (245, 255),
+            (Self::Sidebar, _) => (36, 255),
         };
         rgba(u32::from_be_bytes([gray, gray, gray, alpha]))
     }
@@ -73,23 +73,20 @@ impl Desk {
             .w(self.sidebar_width(window))
             .flex_none()
             .rounded_tl(radius)
-            .bg(linear_gradient(
-                90.,
-                linear_color_stop(rgb(0xd5d5d5), 0.06),
-                linear_color_stop(rgba(0xd5d5d500), 1.),
-            ))
+            .border_r_1()
+            .border_color(rgba(0x00000014))
             .flex()
             .items_center()
-            .gap_2()
-            .pl(px(if mac_lights { 79. } else { 13. }))
+            .gap(px(9.))
+            .pl(px(if mac_lights { 79. } else { 14. }))
             .when(
                 !mac_lights || self.sidebar_width(window) >= px(195.),
-                |brand| brand.child(img(navigation::LOGO.clone()).size(px(22.))),
+                |brand| brand.child(img(navigation::LOGO.clone()).size(px(21.))),
             )
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(14.))
+                    .text_size(px(13.5))
                     .child("Leafdict"),
             );
         let mut bar = div()
@@ -101,18 +98,18 @@ impl Desk {
             .rounded_tl(radius)
             .rounded_tr(radius)
             .border_b_1()
-            .border_color(rgba(0x00000024))
+            .border_color(rgba(0x0000001c))
             .text_color(rgb(if window.is_window_active() {
-                0x292929
+                0x222222
             } else {
-                0x595959
+                0x646464
             }))
             .child(brand)
             .child(self.command_bar(window, cx));
         if custom_controls {
             let caps = window.window_controls();
             let maximized = window.is_maximized();
-            bar = bar.child(div().w(px(1.)).h(px(19.)).bg(rgba(0x00000020)));
+            bar = bar.child(div().w(px(1.)).h(px(18.)).bg(rgba(0x00000018)));
             for (area, label, bytes) in [
                 (
                     WindowControlArea::Min,
@@ -157,16 +154,16 @@ impl Desk {
                         .window_control_area(area)
                         .hover(move |style| {
                             if area == WindowControlArea::Close {
-                                style.bg(rgb(0xb54042))
+                                style.bg(rgb(0xc43c44))
                             } else {
-                                style.bg(rgba(0x00000016))
+                                style.bg(rgba(0x00000012))
                             }
                         })
                         .child(
                             svg()
                                 .static_data(label, bytes)
-                                .size(px(12.))
-                                .text_color(rgb(0x404040))
+                                .size(px(11.5))
+                                .text_color(rgb(0x444444))
                                 .when(area == WindowControlArea::Close, |icon| {
                                     icon.group_hover(label, |style| style.text_color(rgb(0xffffff)))
                                 }),

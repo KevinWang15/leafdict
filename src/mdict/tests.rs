@@ -32,7 +32,7 @@ fn import_reload_redirect_render_and_decode_recording() {
         .0
         .iter()
         .find_map(|block| match block {
-            Block::Text(text, runs) if text.contains("FIELD GUIDE") => Some(runs),
+            Block::Text(text, runs, _) if text.contains("FIELD GUIDE") => Some(runs),
             _ => None,
         })
         .unwrap();
@@ -170,7 +170,7 @@ fn resource_references_stay_inside_the_book() {
     );
     let article = article::parse(r#"<script>hidden()</script><img src="../x" alt="missing"><audio src="sample.mp3"></audio>"#, |_,_|panic!("unexpected resource access")).unwrap();
     assert_eq!(article.first_sound(), Some("sample.mp3"));
-    assert!(matches!(&article.0[0],Block::Text(text,_) if text=="[missing]"));
+    assert!(matches!(&article.0[0], Block::Text(text, _, _) if text == "[missing]"));
 }
 
 #[test]
@@ -192,7 +192,7 @@ fn styled_dictionary_roles_keep_their_layout_and_text_ranges() {
         article.plain_text(),
         "parity noun [uncountable]\nWORD ORIGIN parity\nSee equal rights.\nThe rights are equal.\nequal opportunities: a chance for everyone."
     );
-    let Block::Text(line, runs) = &article.0[1] else {
+    let Block::Text(line, runs, _) = &article.0[1] else {
         panic!("expected text");
     };
     assert_eq!(&line[runs[0].0.clone()], "WORD ORIGIN");
@@ -226,7 +226,7 @@ fn local_style_markers_and_inline_precedence() {
     )
     .unwrap();
     assert!(
-        matches!(&article.0[0],Block::Text(text,style) if text=="A & B" && style[0].1.color==Some(gpui::rgb(0x00ff00).into()))
+        matches!(&article.0[0], Block::Text(text, style, _) if text == "A & B" && style[0].1.color == Some(gpui::rgb(0x00ff00).into()))
     );
 }
 
@@ -244,9 +244,67 @@ fn standalone_mdx_can_use_a_sibling_stylesheet_without_an_mdd() {
     let installed = shelf.join("Plain.mdx.sqlite");
     let article = read_article(&installed, "a").unwrap();
     assert!(
-        matches!(&article.0[0],Block::Text(_,runs) if runs[0].1.color==Some(gpui::rgb(0x123456).into()))
+        matches!(&article.0[0], Block::Text(_, runs, _) if runs[0].1.color == Some(gpui::rgb(0x123456).into()))
     );
-    assert!(matches!(&article.0[1],Block::Text(text,_) if text=="[diagram unavailable]"));
+    assert!(matches!(&article.0[1], Block::Text(text, _, _) if text == "[diagram unavailable]"));
     assert!(read_article(&installed, "loop").is_err());
     assert!(recording(&installed, "absent.mp3").is_err());
+}
+
+#[test]
+fn colorful_css_cascade_variables_blocks_and_entry_links() {
+    let html = concat!(
+        r#"<style>"#,
+        r#":root { --accent: #c2410c; --panel: #eff6ff; }"#,
+        r#".pos { color: var(--accent); font-weight: bold; }"#,
+        r#"span { color: #111111; }"#,
+        r#".banner { background: linear-gradient(90deg, #dbeafe, #ede9fe); border-left: 3px solid #2563eb; border-radius: 6px; }"#,
+        r#"</style>"#,
+        r#"<h2>Overview</h2>"#,
+        r#"<p><span class="pos">verb</span> <mark>bright</mark> <u style="text-decoration-color:#e11d48">note</u> See <a href="entry://optical%20prism">optical prism</a>.</p>"#,
+        r#"<div class="banner"><p>Example callout</p><p>Second line</p></div>"#,
+        r#"<hr>"#,
+        r#"<ol><li>First item</li><li>Second item</li></ol>"#,
+    );
+    let article = article::parse(html, |_, _| None).unwrap();
+    assert!(
+        matches!(&article.0[0], Block::Text(t, _, b) if t == "Overview" && b.font_size == Some(17.5))
+    );
+    let Block::Text(line, runs, block) = &article.0[1] else {
+        panic!("expected rich inline paragraph");
+    };
+    assert_eq!(line, "verb bright note See optical prism.");
+    // `.pos` has higher specificity than later `span` rule and resolves CSS var(--accent)
+    assert_eq!(runs[0].1.color, Some(gpui::rgb(0xc2410c).into()));
+    // `<mark>` adds warm highlight background
+    assert!(
+        runs.iter()
+            .any(|(r, s)| &line[r.clone()] == "bright" && s.background_color.is_some())
+    );
+    // `entry://` creates an inline clickable cross-reference
+    assert_eq!(block.links.len(), 1);
+    assert_eq!(&line[block.links[0].0.clone()], "optical prism");
+    assert_eq!(block.links[0].1, "optical prism");
+    // Multi-paragraph block container picks up gradient primary color, left border, and shared box_group
+    let Block::Text(t1, _, b1) = &article.0[2] else {
+        panic!("expected callout line 1");
+    };
+    let Block::Text(t2, _, b2) = &article.0[3] else {
+        panic!("expected callout line 2");
+    };
+    assert_eq!(t1, "Example callout");
+    assert_eq!(t2, "Second line");
+    assert_eq!(b1.background, Some(gpui::rgb(0xdbeafe).into()));
+    assert_eq!(b1.border_left, Some((3.0, gpui::rgb(0x2563eb).into())));
+    assert_eq!(b1.border_radius, 6.0);
+    assert!(b1.box_group.is_some() && b1.box_group == b2.box_group);
+    assert!(matches!(&article.0[4], Block::Divider(_)));
+    assert!(matches!(
+        &article.0[5],
+        Block::Text(t, _, b) if t == "First item" && b.list_marker.as_deref() == Some("1.")
+    ));
+    assert!(matches!(
+        &article.0[6],
+        Block::Text(t, _, b) if t == "Second item" && b.list_marker.as_deref() == Some("2.")
+    ));
 }
