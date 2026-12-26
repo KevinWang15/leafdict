@@ -1,14 +1,17 @@
 use super::*;
 use std::sync::{Arc, LazyLock};
 
-const RAIL_TEXT: u32 = 0xf4f4f5;
-const RAIL_MUTED: u32 = 0xbec2cc;
-const RAIL_DIM: u32 = 0x8e939e;
-const RAIL_LINE: u32 = 0x45474f;
+const RAIL_TEXT: u32 = 0x252926;
+const RAIL_ICON: u32 = 0x56554f;
+const RAIL_MUTED: u32 = 0x6f6d66;
+const RAIL_DIM: u32 = 0x8d8b83;
+const RAIL_ACTIVE: u32 = 0xe8e4d8;
+const RAIL_HOVER: u32 = 0xebe7dd;
+
 pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
-        ImageFormat::Png,
-        include_bytes!("../../assets/brand/toolbar.png").to_vec(),
+        ImageFormat::Svg,
+        include_bytes!("../../assets/brand/leaf.svg").to_vec(),
     ))
 });
 
@@ -52,7 +55,7 @@ impl Desk {
             } else {
                 self.cursor > 0
             };
-            let color = if enabled { RAIL_TEXT } else { 0x717580 };
+            let color = if enabled { 0x4b4a45 } else { 0xb5b2a9 };
             arrows = arrows.child(
                 div()
                     .id(id)
@@ -77,7 +80,7 @@ impl Desk {
                     )
                     .when(enabled, |b| {
                         b.cursor_pointer()
-                            .hover(|s| s.bg(rgba(0xffffff22)))
+                            .hover(|s| s.bg(rgb(RAIL_ACTIVE)))
                             .on_click(cx.listener(move |desk, _, _, cx| {
                                 desk.select(
                                     if forward {
@@ -111,7 +114,7 @@ impl Desk {
             "Ctrl K"
         };
         let nav_btn = |id: &'static str, enabled: bool, forward: bool, cx: &mut Context<Self>| {
-            let color = if enabled { 0x374151 } else { 0xa1a6b0 };
+            let color = if enabled { 0x444642 } else { 0xaba8a0 };
             div()
                 .id(id)
                 .size(px(26.))
@@ -143,8 +146,8 @@ impl Desk {
                 )
                 .when(enabled, |btn| {
                     btn.cursor_pointer()
-                        .hover(|s| s.bg(rgba(0x00000012)))
-                        .active(|s| s.bg(rgba(0x0000001c)))
+                        .hover(|s| s.bg(rgba(0x0000000e)))
+                        .active(|s| s.bg(rgba(0x00000018)))
                         .on_click(cx.listener(move |desk, _, window, cx| {
                             if forward {
                                 desk.go_forward(window, cx);
@@ -154,9 +157,9 @@ impl Desk {
                         }))
                 })
                 .child(if forward {
-                    icon!("chevron-right", 15., color)
+                    icon!("chevron-right", 14., color)
                 } else {
-                    icon!("chevron-left", 15., color)
+                    icon!("chevron-left", 14., color)
                 })
         };
 
@@ -169,14 +172,14 @@ impl Desk {
             .flex()
             .items_center()
             .gap(px(6.))
-            .px(px(9.))
+            .px(px(10.))
             .when(can_clear, |field| field.pr(px(4.)))
             .border_1()
             .rounded(px(8.))
-            .border_color(rgb(if focused { 0x525866 } else { 0xc8cdd6 }))
+            .border_color(rgb(if focused { 0x8d8a82 } else { 0xd4cfc5 }))
             .bg(rgb(0xffffff))
             .when(focused, |field| field.shadow_xs())
-            .child(icon!("search", 14., if focused { 0x374151 } else { MUTED }))
+            .child(icon!("search", 14., if focused { 0x454642 } else { MUTED }))
             .when(self.page == Page::Search, |field| {
                 field.child(self.field.clone())
             })
@@ -202,12 +205,12 @@ impl Desk {
                     field.child(
                         div()
                             .flex_none()
-                            .px(px(5.))
+                            .px(px(6.))
                             .py(px(1.))
                             .rounded(px(4.))
-                            .bg(rgb(0xf3f4f6))
+                            .bg(rgb(0xf3f0ea))
                             .border_1()
-                            .border_color(rgb(0xe5e7eb))
+                            .border_color(rgb(0xe2ded4))
                             .text_size(px(10.5))
                             .text_color(rgb(MUTED))
                             .child(shortcut_k),
@@ -230,7 +233,7 @@ impl Desk {
                         .justify_center()
                         .rounded_full()
                         .cursor_pointer()
-                        .hover(|s| s.bg(rgb(0xeaecef)))
+                        .hover(|s| s.bg(rgb(0xefece4)))
                         .child(icon!("window-close", 11., MUTED))
                         .on_click(cx.listener(|desk, _, window, cx| {
                             desk.field
@@ -243,7 +246,7 @@ impl Desk {
 
         div()
             .h_full()
-            .pl(px(10.))
+            .pl(px(12.))
             .pr_2()
             .flex_1()
             .min_w_0()
@@ -272,7 +275,6 @@ impl Desk {
     pub(super) fn sidebar(&self, window: &Window, cx: &mut Context<Self>) -> Div {
         let saved_count = self.saved_count();
         let due_count = self.due_count();
-        let colorful = self.library.prefs.colorful_content;
         let mut rail = div()
             .w(self.sidebar_width(window))
             .h_full()
@@ -291,7 +293,7 @@ impl Desk {
             (Page::Dictionaries, "books", "Dictionaries"),
         ] {
             let active = self.page == page;
-            let tint = if active { 0xffffff } else { RAIL_MUTED };
+            let tint = if active { 0x2c332d } else { RAIL_ICON };
             let glyph = match page {
                 Page::Search => icon!("book-a", 15., tint),
                 Page::Saved => icon!("notebook-pen", 15., tint),
@@ -300,26 +302,26 @@ impl Desk {
                 Page::Dictionaries => icon!("book-open", 15., tint),
                 Page::Settings => unreachable!(),
             };
-            let badge: Option<(String, bool)> = match page {
-                Page::Saved if saved_count > 0 => Some((saved_count.to_string(), false)),
-                Page::Review if due_count > 0 => Some((due_count.to_string(), true)),
+            let badge: Option<String> = match page {
+                Page::Saved if saved_count > 0 => Some(saved_count.to_string()),
+                Page::Review if due_count > 0 => Some(due_count.to_string()),
                 _ => None,
             };
             nav = nav.child(
                 div()
                     .id(id)
-                    .px(px(9.))
-                    .h(px(31.))
-                    .rounded(px(7.))
+                    .px(px(10.))
+                    .h(px(32.))
+                    .rounded(px(8.))
                     .cursor_pointer()
                     .flex_none()
                     .flex()
                     .items_center()
                     .gap(px(9.))
                     .when(active, |row| {
-                        row.bg(rgba(0xffffff24)).font_weight(FontWeight::SEMIBOLD)
+                        row.bg(rgb(RAIL_ACTIVE)).font_weight(FontWeight::MEDIUM)
                     })
-                    .when(!active, |row| row.hover(|s| s.bg(rgba(0xffffff12))))
+                    .when(!active, |row| row.hover(|s| s.bg(rgb(RAIL_HOVER))))
                     .child(glyph)
                     .child(
                         div()
@@ -329,24 +331,21 @@ impl Desk {
                             .text_size(px(13.))
                             .child(title),
                     )
-                    .when_some(badge, |row, (count, highlight)| {
+                    .when_some(badge, |row, count| {
                         row.child(
                             div()
                                 .flex_none()
+                                .min_w(px(20.))
                                 .px(px(6.))
-                                .h(px(18.))
+                                .h(px(19.))
                                 .rounded_full()
+                                .bg(rgb(if active { 0xdad5c7 } else { 0xe5e1d6 }))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .text_size(px(10.5))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .when(highlight && colorful, |pill| {
-                                    pill.bg(rgb(0xf59e0b)).text_color(rgb(0x18181b))
-                                })
-                                .when(!(highlight && colorful), |pill| {
-                                    pill.bg(rgba(0xffffff1e)).text_color(rgb(0xe4e4e7))
-                                })
+                                .text_color(rgb(0x5b5a54))
                                 .child(count),
                         )
                     })
@@ -364,40 +363,38 @@ impl Desk {
         }
 
         rail.child(
-            div()
-                .border_t_1()
-                .border_color(rgb(RAIL_LINE))
-                .p(px(8.))
-                .child(
-                    div()
-                        .id("settings")
-                        .role(Role::Button)
-                        .aria_label("Settings")
-                        .cursor_pointer()
-                        .flex()
-                        .items_center()
-                        .gap(px(9.))
-                        .px(px(9.))
-                        .h(px(31.))
-                        .rounded(px(7.))
-                        .when(self.page == Page::Settings, |row| {
-                            row.bg(rgba(0xffffff24)).font_weight(FontWeight::SEMIBOLD)
-                        })
-                        .hover(|s| s.bg(rgba(0xffffff16)))
-                        .child(icon!(
-                            "sliders",
-                            15.,
-                            if self.page == Page::Settings {
-                                0xffffff
-                            } else {
-                                RAIL_MUTED
-                            }
-                        ))
-                        .child(div().text_size(px(13.)).child("Settings"))
-                        .on_click(cx.listener(|desk, _, window, cx| {
-                            desk.show_page(Page::Settings, window, cx)
-                        })),
-                ),
+            div().border_t_1().border_color(rgb(LINE)).p(px(8.)).child(
+                div()
+                    .id("settings")
+                    .role(Role::Button)
+                    .aria_label("Settings")
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .px(px(10.))
+                    .h(px(32.))
+                    .rounded(px(8.))
+                    .when(self.page == Page::Settings, |row| {
+                        row.bg(rgb(RAIL_ACTIVE)).font_weight(FontWeight::MEDIUM)
+                    })
+                    .when(self.page != Page::Settings, |row| {
+                        row.hover(|s| s.bg(rgb(RAIL_HOVER)))
+                    })
+                    .child(icon!(
+                        "settings",
+                        15.,
+                        if self.page == Page::Settings {
+                            0x2c332d
+                        } else {
+                            RAIL_ICON
+                        }
+                    ))
+                    .child(div().text_size(px(13.)).child("Settings"))
+                    .on_click(cx.listener(|desk, _, window, cx| {
+                        desk.show_page(Page::Settings, window, cx)
+                    })),
+            ),
         )
     }
 
@@ -417,7 +414,7 @@ impl Desk {
             .id("matches")
             .track_scroll(&self.list_scroll)
             .overflow_y_scroll()
-            .scrollbar_color(rgb(RAIL_MUTED))
+            .scrollbar_color(rgb(0xbcb7ac))
             .flex_1()
             .min_h_0()
             .pb_2();
@@ -443,21 +440,25 @@ impl Desk {
                 }
                 _ => None,
             };
-            let mut group = div().mb(px(1.)).child(
+            let mut group = div().mb(px(2.)).child(
                 div()
                     .id(("match", position))
                     .mx(px(8.))
-                    .rounded(px(6.))
-                    .h(px(if previews { 46. } else { 30. }))
-                    .px(px(9.))
+                    .rounded(px(8.))
+                    .h(px(if previews { 48. } else { 32. }))
+                    .px(px(10.))
                     .cursor_pointer()
                     .flex()
                     .flex_col()
                     .justify_center()
                     .when(selected, |row| {
-                        row.bg(rgba(0xffffff24)).font_weight(FontWeight::SEMIBOLD)
+                        row.bg(rgb(0xfcfbf7))
+                            .border_1()
+                            .border_color(rgb(0xe3dfd6))
+                            .shadow_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
                     })
-                    .when(!selected, |row| row.hover(|s| s.bg(rgba(0xffffff10))))
+                    .when(!selected, |row| row.hover(|s| s.bg(rgb(RAIL_HOVER))))
                     .child(
                         div()
                             .flex()
@@ -468,7 +469,7 @@ impl Desk {
                                     .truncate()
                                     .min_w_0()
                                     .text_size(px(13.))
-                                    .text_color(rgb(if selected { 0xffffff } else { RAIL_TEXT }))
+                                    .text_color(rgb(if selected { 0x1a1d1b } else { RAIL_TEXT }))
                                     .child(entry.headword.clone()),
                             )
                             .child(
@@ -478,21 +479,21 @@ impl Desk {
                                     .truncate()
                                     .min_w_0()
                                     .font_weight(FontWeight::NORMAL)
-                                    .text_color(rgb(if selected { 0xe4e4e7 } else { RAIL_DIM }))
+                                    .text_color(rgb(if selected { 0x6f6d66 } else { RAIL_DIM }))
                                     .child(entry.pronunciation()),
                             )
                             .when_some(imported_tag, |row, tag| {
                                 row.child(
                                     div()
                                         .flex_none()
-                                        .px(px(5.))
-                                        .py(px(0.5))
+                                        .px(px(5.5))
+                                        .py(px(1.))
                                         .rounded(px(4.))
-                                        .bg(rgba(0xffffff18))
-                                        .text_size(px(9.5))
+                                        .bg(rgb(if colorful { 0xf2e9df } else { 0xeae6dc }))
+                                        .text_size(px(10.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(if colorful {
-                                            0xd8b4fe
+                                            0x8b6249
                                         } else {
                                             RAIL_MUTED
                                         }))
@@ -506,7 +507,7 @@ impl Desk {
                                         .text_size(px(10.5))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(rgb(if colorful {
-                                            0xf59e0b
+                                            0xc58536
                                         } else {
                                             RAIL_MUTED
                                         }))
@@ -519,7 +520,7 @@ impl Desk {
                                         .flex_none()
                                         .size(px(6.))
                                         .rounded_full()
-                                        .bg(rgb(if colorful { 0xf59e0b } else { RAIL_MUTED })),
+                                        .bg(rgb(if colorful { 0xd4954a } else { RAIL_DIM })),
                                 )
                             }),
                     )
@@ -539,7 +540,7 @@ impl Desk {
                                 .text_size(px(11.))
                                 .line_height(px(15.))
                                 .font_weight(FontWeight::NORMAL)
-                                .text_color(rgb(if selected { 0xd4d4d8 } else { RAIL_MUTED }))
+                                .text_color(rgb(RAIL_MUTED))
                                 .child(gloss.chars().take(100).collect::<String>()),
                         )
                     })
@@ -567,14 +568,14 @@ impl Desk {
                             .pr_2()
                             .rounded_r(px(4.))
                             .border_l_1()
-                            .border_color(rgba(0xffffff24))
+                            .border_color(rgb(0xd8d3c8))
                             .cursor_pointer()
                             .flex()
                             .items_center()
                             .gap(px(5.))
                             .text_size(px(11.))
                             .text_color(rgb(RAIL_MUTED))
-                            .hover(|s| s.bg(rgba(0xffffff12)).text_color(rgb(0xffffff)))
+                            .hover(|s| s.bg(rgb(RAIL_HOVER)).text_color(rgb(RAIL_TEXT)))
                             .child(icon!("chevron-right", 9., RAIL_DIM))
                             .child(div().truncate().child(caption.to_owned()))
                             .on_click(cx.listener(move |desk, _, _, cx| {
@@ -594,17 +595,17 @@ impl Desk {
             .flex_1()
             .min_h_0()
             .border_t_1()
-            .border_color(rgb(RAIL_LINE))
+            .border_color(rgb(LINE))
             .child(
                 div()
                     .px(px(14.))
-                    .h(px(32.))
+                    .h(px(33.))
                     .flex_none()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .text_size(px(11.))
-                    .text_color(rgb(RAIL_DIM))
+                    .text_size(px(11.5))
+                    .text_color(rgb(RAIL_MUTED))
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
                     .child(
                         div()
@@ -613,7 +614,7 @@ impl Desk {
                             .gap(px(4.))
                             .child(
                                 div()
-                                    .text_color(rgb(RAIL_MUTED))
+                                    .text_color(rgb(0x55544e))
                                     .child(self.hits.len().to_string()),
                             )
                             .when(self.hits.len() > 1, |row| row.child(self.result_steps(cx))),
@@ -626,21 +627,21 @@ impl Desk {
                         .px(px(10.))
                         .py(px(6.))
                         .border_t_1()
-                        .border_color(rgb(RAIL_LINE))
+                        .border_color(rgb(LINE))
                         .child(
                             div()
                                 .id("export-words")
                                 .px(px(8.))
                                 .h(px(26.))
-                                .rounded(px(5.))
+                                .rounded(px(6.))
                                 .cursor_pointer()
                                 .flex()
                                 .items_center()
                                 .gap(px(6.))
                                 .text_size(px(11.5))
                                 .text_color(rgb(RAIL_MUTED))
-                                .hover(|s| s.bg(rgba(0xffffff14)).text_color(rgb(0xffffff)))
-                                .child(icon!("copy", 12., RAIL_MUTED))
+                                .hover(|s| s.bg(rgb(RAIL_HOVER)).text_color(rgb(RAIL_TEXT)))
+                                .child(icon!("copy", 12., RAIL_ICON))
                                 .child("Copy word book as TSV")
                                 .on_click(cx.listener(|desk, _, _, cx| {
                                     desk.copy_word_book(cx);

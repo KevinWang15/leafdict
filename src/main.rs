@@ -50,9 +50,10 @@ actions!(
         ToggleSave
     ]
 );
-const INK: u32 = 0x1e2024;
-const MUTED: u32 = 0x646973;
-const LINE: u32 = 0xe2e5ea;
+const INK: u32 = 0x1f2421;
+const MUTED: u32 = 0x6f6d66;
+const LINE: u32 = 0xe3dfd6;
+const PAPER: u32 = 0xfaf9f5;
 
 fn grouped(value: usize) -> String {
     let digits = value.to_string();

@@ -11,9 +11,9 @@ pub struct PillStyle {
 
 impl PillStyle {
     pub const MONO: Self = Self {
-        bg: 0xf4f4f5,
-        border: 0xd4d4d8,
-        fg: 0x3f3f46,
+        bg: 0xefece4,
+        border: 0xdcd7cc,
+        fg: 0x4f4e48,
     };
 
     pub const fn new(bg: u32, border: u32, fg: u32) -> Self {
@@ -23,15 +23,15 @@ impl PillStyle {
 
 pub fn tone_color(tone: u8, colorful: bool) -> u32 {
     if !colorful {
-        return 0x4b5563;
+        return 0x5c5b55;
     }
     match tone {
-        1 => 0xc83737, // 1st tone: crimson
-        2 => 0x16804a, // 2nd tone: emerald
-        3 => 0x2563c9, // 3rd tone: royal blue
-        4 => 0x7c3aed, // 4th tone: violet
-        5 => 0x64748b, // neutral tone: slate
-        _ => 0x4b5563,
+        1 => 0xb5483d, // 1st tone: warm vermilion
+        2 => 0x3a7351, // 2nd tone: botanical green
+        3 => 0x3b6294, // 3rd tone: slate cobalt
+        4 => 0x7b4f8c, // 4th tone: dusty plum
+        5 => 0x76746d, // neutral tone: warm stone
+        _ => 0x5c5b55,
     }
 }
 
@@ -40,12 +40,12 @@ pub fn pos_style(pos: &str, colorful: bool) -> PillStyle {
         return PillStyle::MONO;
     }
     match pos.to_ascii_lowercase().as_str() {
-        "n." | "pl." | "na." => PillStyle::new(0xeff6ff, 0xbfdbfe, 0x1d4ed8),
-        "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x047857),
-        "a." | "adj." => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
-        "adv." | "ad." => PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9),
-        "prep." | "conj." | "art." => PillStyle::new(0xecfeff, 0xa5f3fc, 0x0e7490),
-        _ => PillStyle::new(0xfdf2f8, 0xfbcfe8, 0xbe185d),
+        "n." | "pl." | "na." => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
+        "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
+        "a." | "adj." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
+        "adv." | "ad." => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
+        "prep." | "conj." | "art." => PillStyle::new(0xe4eeef, 0xc8dcde, 0x375f66),
+        _ => PillStyle::new(0xf4e8ec, 0xe3ccd4, 0x87455c),
     }
 }
 
@@ -54,19 +54,19 @@ pub fn domain_style(tag: &str, colorful: bool) -> PillStyle {
         return PillStyle::MONO;
     }
     match tag {
-        "计" | "电" | "机" | "网" => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+        "计" | "电" | "机" | "网" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
         "医" | "生" | "症" | "药" | "植" | "动" | "鱼" => {
-            PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c)
+            PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
         }
-        "法" | "军" | "政" => PillStyle::new(0xeef2ff, 0xc7d2fe, 0x4338ca),
+        "法" | "军" | "政" => PillStyle::new(0xe9ebf4, 0xd4d8e8, 0x454d7a),
         "化" | "物" | "数" | "天" | "地" | "建" => {
-            PillStyle::new(0xf0fdfa, 0x99f6e4, 0x0f766e)
+            PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
         }
-        "经" | "商" | "财" | "体" => PillStyle::new(0xfefce8, 0xfde68a, 0xa16207),
+        "经" | "商" | "财" | "体" => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
         "古" | "语" | "音" | "文" | "口" | "俚" | "美俚" | "俗" => {
-            PillStyle::new(0xfaf5ff, 0xe9d5ff, 0x7e22ce)
+            PillStyle::new(0xefe9f3, 0xddd1e6, 0x664878)
         }
-        _ => PillStyle::new(0xf8fafc, 0xcbd5e1, 0x475569),
+        _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
     }
 }
 
@@ -75,20 +75,20 @@ pub fn register_style(tag: &str, colorful: bool) -> PillStyle {
         return PillStyle::MONO;
     }
     match tag.to_ascii_lowercase().as_str() {
-        "idiom" | "proverb" => PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9),
-        "fig." | "lit." | "euphem." => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
+        "idiom" | "proverb" => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
+        "fig." | "lit." | "euphem." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
         "coll." | "slang" | "internet slang" | "dialect" | "derog." => {
-            PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c)
+            PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
         }
         "literary" | "archaic" | "old" | "bound form" => {
-            PillStyle::new(0xfefce8, 0xfde68a, 0x92400e)
+            PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026)
         }
-        "tw" | "hk" | "loanword" => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+        "tw" | "hk" | "loanword" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
         "computing" | "math." | "physics" | "chemistry" | "medicine" | "tcm" | "botany"
         | "anatomy" | "military" | "sports" | "music" | "law" | "linguistics" => {
-            PillStyle::new(0xf0fdfa, 0x99f6e4, 0x0f766e)
+            PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
         }
-        _ => PillStyle::new(0xf1f5f9, 0xcbd5e1, 0x475569),
+        _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
     }
 }
 
@@ -97,15 +97,15 @@ pub fn source_style(source: &Source, colorful: bool) -> PillStyle {
         return PillStyle::MONO;
     }
     match source {
-        Source::Ecdict => PillStyle::new(0xeef2ff, 0xc7d2fe, 0x3730a3),
-        Source::Cedict => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x065f46),
+        Source::Ecdict => PillStyle::new(0xe8ecf3, 0xd5dde8, 0x435269),
+        Source::Cedict => PillStyle::new(0xe4ede4, 0xc9dbc9, 0x3b5941),
         Source::Imported(name) if crate::mdict::is_book(name) => {
-            PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+            PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
         }
         Source::Imported(name) if name.to_ascii_lowercase().ends_with(".ifo") => {
-            PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+            PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
         }
-        Source::Imported(_) => PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1),
+        Source::Imported(_) => PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66),
     }
 }
 
@@ -114,11 +114,11 @@ pub fn familiarity_style(rating: u8, colorful: bool) -> PillStyle {
         return PillStyle::MONO;
     }
     match rating {
-        1 => PillStyle::new(0xfff1f2, 0xfecdd3, 0xbe123c),
-        2 => PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c),
-        3 => PillStyle::new(0xfefce8, 0xfde68a, 0xa16207),
-        4 => PillStyle::new(0xeff6ff, 0xbfdbfe, 0x1d4ed8),
-        _ => PillStyle::new(0xecfdf5, 0xa7f3d0, 0x047857),
+        1 => PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c),
+        2 => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
+        3 => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
+        4 => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
+        _ => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
     }
 }
 
@@ -349,7 +349,7 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
             let link_start = out.text.len();
             out.text.push_str(simplified);
             let link_end = out.text.len();
-            let link_color = if colorful { 0x1d4ed8 } else { 0x374151 };
+            let link_color = if colorful { 0x446080 } else { 0x484a46 };
             out.runs.push((
                 link_start..link_end,
                 HighlightStyle {
@@ -357,7 +357,7 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
                     font_weight: Some(FontWeight::MEDIUM),
                     underline: Some(UnderlineStyle {
                         thickness: px(1.),
-                        color: Some(rgb(if colorful { 0x93c5fd } else { 0x9ca3af }).into()),
+                        color: Some(rgb(if colorful { 0xa9bdd4 } else { 0xa8a59d }).into()),
                         wavy: false,
                     }),
                     ..Default::default()
@@ -450,9 +450,9 @@ pub fn highlight_term(
     }
     let mut runs = Vec::new();
     let highlight = HighlightStyle {
-        color: Some(rgb(if colorful { 0x1d4ed8 } else { 0x111827 }).into()),
+        color: Some(rgb(if colorful { 0x2f533a } else { 0x1f2421 }).into()),
         font_weight: Some(FontWeight::SEMIBOLD),
-        background_color: colorful.then(|| rgb(0xeff6ff).into()),
+        background_color: colorful.then(|| rgb(0xe4efe3).into()),
         ..Default::default()
     };
     if term.is_ascii() {

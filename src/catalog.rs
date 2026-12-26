@@ -6,6 +6,14 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+fn heading_font() -> &'static str {
+    if cfg!(target_os = "linux") {
+        "DejaVu Serif"
+    } else {
+        "Georgia"
+    }
+}
+
 pub(super) struct Catalog {
     directory: Option<PathBuf>,
     counts: BTreeMap<String, usize>,
@@ -218,7 +226,7 @@ impl Desk {
             .overflow_hidden()
             .border_1()
             .border_color(rgb(LINE))
-            .bg(rgb(0xffffff))
+            .bg(rgb(0xfcfbf8))
             .child(
                 div()
                     .h(px(34.))
@@ -226,7 +234,7 @@ impl Desk {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .bg(rgb(0xf8fafc))
+                    .bg(rgb(0xf4f1ea))
                     .border_b_1()
                     .border_color(rgb(LINE))
                     .text_size(px(11.5))
@@ -251,9 +259,9 @@ impl Desk {
                     "Built-in",
                     if colorful {
                         if name == "CC-CEDICT" {
-                            PillStyle::new(0xecfdf5, 0xa7f3d0, 0x065f46)
+                            PillStyle::new(0xe4ede4, 0xc9dbc9, 0x3b5941)
                         } else {
-                            PillStyle::new(0xeef2ff, 0xc7d2fe, 0x3730a3)
+                            PillStyle::new(0xe8ecf3, 0xd5dde8, 0x435269)
                         }
                     } else {
                         PillStyle::MONO
@@ -263,7 +271,7 @@ impl Desk {
                 (
                     "MDict",
                     if colorful {
-                        PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+                        PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
                     } else {
                         PillStyle::MONO
                     },
@@ -272,7 +280,7 @@ impl Desk {
                 (
                     "StarDict",
                     if colorful {
-                        PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+                        PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
                     } else {
                         PillStyle::MONO
                     },
@@ -281,7 +289,7 @@ impl Desk {
                 (
                     "TSV",
                     if colorful {
-                        PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1)
+                        PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66)
                     } else {
                         PillStyle::MONO
                     },
@@ -297,8 +305,8 @@ impl Desk {
                     .flex()
                     .gap(px(12.))
                     .items_center()
-                    .when(!is_last, |row| row.border_b_1().border_color(rgb(0xf1f5f9)))
-                    .hover(|row| row.bg(rgb(0xfafbfc)))
+                    .when(!is_last, |row| row.border_b_1().border_color(rgb(0xedeae2)))
+                    .hover(|row| row.bg(rgb(0xf6f4ee)))
                     .child(
                         div()
                             .flex_1()
@@ -321,7 +329,7 @@ impl Desk {
                             .w(px(76.))
                             .text_right()
                             .text_size(px(13.))
-                            .text_color(rgb(0x475569))
+                            .text_color(rgb(0x55544e))
                             .child(grouped(*count)),
                     )
                     .child(
@@ -353,15 +361,15 @@ impl Desk {
                                         .cursor_pointer()
                                         .px(px(8.))
                                         .py(px(3.))
-                                        .rounded(px(5.))
+                                        .rounded(px(6.))
                                         .text_size(px(12.))
                                         .font_weight(FontWeight::MEDIUM)
                                         .when(confirming, |btn| {
-                                            btn.bg(rgb(0xbe123c)).text_color(rgb(0xffffff))
+                                            btn.bg(rgb(0xa3483b)).text_color(rgb(0xfaf9f5))
                                         })
                                         .when(!confirming, |btn| {
-                                            btn.text_color(rgb(0xb91c1c))
-                                                .hover(|s| s.bg(rgb(0xfff1f2)))
+                                            btn.text_color(rgb(0x9b4b38))
+                                                .hover(|s| s.bg(rgb(0xf6e8e1)))
                                         })
                                         .child(if confirming { "Confirm" } else { "Remove" })
                                         .on_click(cx.listener(move |desk, _, _, cx| {
@@ -383,9 +391,10 @@ impl Desk {
         div()
             .id("books-pane")
             .overflow_y_scroll()
-            .scrollbar_color(rgb(0x9ca3af))
+            .scrollbar_color(rgb(0xbcb7ac))
+            .bg(rgb(PAPER))
             .flex_1()
-            .px(px(28.))
+            .px(px(30.))
             .py(px(24.))
             .child(
                 div()
@@ -401,15 +410,13 @@ impl Desk {
                             .child(
                                 div()
                                     .text_size(px(22.))
+                                    .font_family(heading_font())
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(rgb(INK))
                                     .child("Dictionaries"),
                             )
                             .child(badge_pill(
-                                format!(
-                                    "{total} books · {} entries",
-                                    grouped(self.lex.0.len())
-                                ),
+                                format!("{total} books · {} entries", grouped(self.lex.0.len())),
                                 PillStyle::MONO,
                             )),
                     )
@@ -429,7 +436,7 @@ impl Desk {
                             .rounded(px(10.))
                             .border_1()
                             .border_color(rgb(LINE))
-                            .bg(rgb(0xf9fafb))
+                            .bg(rgb(0xf4f1ea))
                             .flex()
                             .flex_col()
                             .gap(px(10.))
@@ -455,7 +462,7 @@ impl Desk {
                                             .child(badge_pill(
                                                 "MDX + MDD",
                                                 if colorful {
-                                                    PillStyle::new(0xf5f3ff, 0xddd6fe, 0x6d28d9)
+                                                    PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
                                                 } else {
                                                     PillStyle::MONO
                                                 },
@@ -463,7 +470,7 @@ impl Desk {
                                             .child(badge_pill(
                                                 "StarDict .ifo",
                                                 if colorful {
-                                                    PillStyle::new(0xfff7ed, 0xfed7aa, 0xc2410c)
+                                                    PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
                                                 } else {
                                                     PillStyle::MONO
                                                 },
@@ -471,7 +478,7 @@ impl Desk {
                                             .child(badge_pill(
                                                 "TSV",
                                                 if colorful {
-                                                    PillStyle::new(0xf0f9ff, 0xbae6fd, 0x0369a1)
+                                                    PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66)
                                                 } else {
                                                     PillStyle::MONO
                                                 },
@@ -510,11 +517,11 @@ impl Desk {
                             )
                             .when(!self.catalog.message.is_empty(), |card| {
                                 let (bg, border, fg) = if is_error {
-                                    (0xfff1f2, 0xfecdd3, 0xbe123c)
+                                    (0xf7e7e0, 0xe3c3b6, 0x9c4938)
                                 } else if is_added {
-                                    (0xecfdf5, 0xa7f3d0, 0x047857)
+                                    (0xe4ede4, 0xc8dac8, 0x3b5c42)
                                 } else {
-                                    (0xf1f5f9, 0xcbd5e1, 0x334155)
+                                    (0xefece4, 0xd8d4ca, 0x4b4a45)
                                 };
                                 card.child(
                                     div()

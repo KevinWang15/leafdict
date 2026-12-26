@@ -17,12 +17,12 @@ impl Render for ControlHint {
             .px_3()
             .py(px(9.))
             .rounded(px(8.))
-            .bg(rgb(0x1f2126))
+            .bg(rgb(0x282d29))
             .border_1()
-            .border_color(rgba(0xffffff20))
+            .border_color(rgba(0xffffff1a))
             .shadow_md()
             .text_size(px(12.))
-            .text_color(rgb(0xfafafa))
+            .text_color(rgb(0xfaf9f5))
             .child(
                 div()
                     .flex()
@@ -36,9 +36,9 @@ impl Render for ControlHint {
                                 .px(px(5.))
                                 .py(px(1.))
                                 .rounded(px(4.))
-                                .bg(rgba(0xffffff1a))
+                                .bg(rgba(0xffffff18))
                                 .text_size(px(10.5))
-                                .text_color(rgb(0xe4e4e7))
+                                .text_color(rgb(0xe7e4dc))
                                 .child(shortcut),
                         )
                     }),
@@ -48,7 +48,7 @@ impl Render for ControlHint {
                     .w(px(240.))
                     .flex_none()
                     .line_height(px(16.5))
-                    .text_color(rgb(0xd4d4d8))
+                    .text_color(rgb(0xd4d1c8))
                     .child(self.detail),
             )
     }

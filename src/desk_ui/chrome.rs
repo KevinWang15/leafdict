@@ -8,17 +8,17 @@ pub(super) enum Material {
 
 impl Material {
     fn color(self, appearance: WindowBackgroundAppearance, active: bool) -> Rgba {
-        let (gray, alpha): (u8, u8) = match (self, appearance) {
+        let (r, g, b, alpha): (u8, u8, u8, u8) = match (self, appearance) {
             (Self::Toolbar, WindowBackgroundAppearance::Blurred) => {
-                (248, if active { 171 } else { 193 })
+                (244, 241, 236, if active { 176 } else { 198 })
             }
             (Self::Sidebar, WindowBackgroundAppearance::Blurred) => {
-                (21, if active { 180 } else { 196 })
+                (243, 240, 234, if active { 182 } else { 202 })
             }
-            (Self::Toolbar, _) => (245, 255),
-            (Self::Sidebar, _) => (36, 255),
+            (Self::Toolbar, _) => (243, 240, 234, 255),
+            (Self::Sidebar, _) => (243, 240, 234, 255),
         };
-        rgba(u32::from_be_bytes([gray, gray, gray, alpha]))
+        rgba(u32::from_be_bytes([r, g, b, alpha]))
     }
 
     pub(super) fn fill(self, window: &Window) -> Rgba {
@@ -74,10 +74,10 @@ impl Desk {
             .flex_none()
             .rounded_tl(radius)
             .border_r_1()
-            .border_color(rgba(0x00000014))
+            .border_color(rgb(LINE))
             .flex()
             .items_center()
-            .gap(px(9.))
+            .gap(px(8.))
             .pl(px(if mac_lights { 79. } else { 14. }))
             .when(
                 !mac_lights || self.sidebar_width(window) >= px(195.),
@@ -85,12 +85,25 @@ impl Desk {
             )
             .child(
                 div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_size(px(13.5))
-                    .child("Leafdict"),
+                    .flex()
+                    .items_start()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(px(14.5))
+                            .child("Leafdict"),
+                    )
+                    .child(
+                        div()
+                            .mt(px(1.))
+                            .size(px(5.5))
+                            .rounded_full()
+                            .bg(rgb(0x637e66)),
+                    ),
             );
         let mut bar = div()
-            .h(px(45.))
+            .h(px(46.))
             .flex_none()
             .flex()
             .items_center()
@@ -98,18 +111,18 @@ impl Desk {
             .rounded_tl(radius)
             .rounded_tr(radius)
             .border_b_1()
-            .border_color(rgba(0x0000001c))
+            .border_color(rgb(LINE))
             .text_color(rgb(if window.is_window_active() {
-                0x222222
+                0x252926
             } else {
-                0x646464
+                0x6e6c66
             }))
             .child(brand)
             .child(self.command_bar(window, cx));
         if custom_controls {
             let caps = window.window_controls();
             let maximized = window.is_maximized();
-            bar = bar.child(div().w(px(1.)).h(px(18.)).bg(rgba(0x00000018)));
+            bar = bar.child(div().w(px(1.)).h(px(18.)).bg(rgb(0xdcd8ce)));
             for (area, label, bytes) in [
                 (
                     WindowControlArea::Min,
@@ -154,16 +167,16 @@ impl Desk {
                         .window_control_area(area)
                         .hover(move |style| {
                             if area == WindowControlArea::Close {
-                                style.bg(rgb(0xc43c44))
+                                style.bg(rgb(0xb84a48))
                             } else {
-                                style.bg(rgba(0x00000012))
+                                style.bg(rgba(0x00000010))
                             }
                         })
                         .child(
                             svg()
                                 .static_data(label, bytes)
                                 .size(px(11.5))
-                                .text_color(rgb(0x444444))
+                                .text_color(rgb(0x52514c))
                                 .when(area == WindowControlArea::Close, |icon| {
                                     icon.group_hover(label, |style| style.text_color(rgb(0xffffff)))
                                 }),
@@ -255,16 +268,16 @@ mod tests {
     use super::{Material, WindowBackgroundAppearance};
 
     #[test]
-    fn matte_surfaces_are_neutral_and_remain_translucent_when_inactive() {
+    fn matte_surfaces_are_warm_parchment_and_remain_translucent_when_inactive() {
         for material in [Material::Toolbar, Material::Sidebar] {
             for active in [true, false] {
                 let glass = material.color(WindowBackgroundAppearance::Blurred, active);
                 let solid = material.color(WindowBackgroundAppearance::Opaque, active);
                 for color in [glass, solid] {
-                    assert_eq!(color.r, color.g);
-                    assert_eq!(color.g, color.b);
+                    assert!(color.r >= color.g && color.g >= color.b);
+                    assert!(color.r > 0.9 && color.b > 0.85);
                 }
-                assert!((0.6..0.8).contains(&glass.a));
+                assert!((0.65..0.85).contains(&glass.a));
                 assert_eq!(solid.a, 1.);
             }
         }

@@ -15,6 +15,7 @@ const MAX_CSS_RULES: usize = 4096;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BlockStyle {
     pub font_size: Option<f32>,
+    pub serif: bool,
     pub background: Option<Hsla>,
     pub border_left: Option<(f32, Hsla)>,
     pub border_color: Option<Hsla>,
@@ -518,6 +519,7 @@ struct NodeVisual {
     margin: [bool; 2],
     padding: [bool; 2],
     font_size: Option<f32>,
+    serif: bool,
     own_bg: Option<Option<Hsla>>,
     border_left: Option<Option<(f32, Hsla)>>,
     border_color: Option<Option<Hsla>>,
@@ -570,18 +572,20 @@ impl NodeVisual {
         let font_size = match name {
             "h1" => Some(20.0),
             "h2" => Some(17.5),
-            "h3" => Some(15.5),
+            "h3" => Some(16.0),
             "h4" => Some(14.5),
             "h5" | "h6" => Some(13.5),
             "small" => Some(12.0),
             _ => None,
         };
-        let border_left = (name == "blockquote").then(|| Some((3.0, rgba(0xcbd5_e1ff).into())));
+        let serif = matches!(name, "h1" | "h2" | "h3" | "h4");
+        let border_left = (name == "blockquote").then(|| Some((3.0, rgba(0x9eb0_a5ff).into())));
         Self {
             flow,
             margin: [false; 2],
             padding: [false; 2],
             font_size,
+            serif,
             own_bg: None,
             border_left,
             border_color: None,
@@ -963,13 +967,13 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
                 });
             }
             "mark" => {
-                visual.own_bg = Some(Some(rgba(0xfef0_8aff).into()));
+                visual.own_bg = Some(Some(rgba(0xf6e2_b3ff).into()));
                 if style.color.is_none() {
-                    style.color = Some(rgba(0x1f29_37ff).into());
+                    style.color = Some(rgba(0x1f24_21ff).into());
                 }
             }
             "code" | "kbd" => {
-                visual.own_bg = Some(Some(rgba(0xf1f5_f9ff).into()));
+                visual.own_bg = Some(Some(rgba(0xefec_e4ff).into()));
             }
             "font" => {
                 if let Some(color) = attr(tag, "color") {
@@ -1003,10 +1007,10 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
             None
         };
         if entry_link.is_some() {
-            style.color = Some(rgba(0x1d4e_d8ff).into());
+            style.color = Some(rgba(0x4a64_84ff).into());
             style.underline = Some(UnderlineStyle {
                 thickness: px(1.),
-                color: Some(rgba(0x93c5_fdff).into()),
+                color: Some(rgba(0xafc2_d6ff).into()),
                 wavy: false,
             });
         }
@@ -1092,6 +1096,9 @@ impl<F: FnMut(&str, usize) -> Option<Vec<u8>>> Layout<'_, F> {
         let mut next_block = block_ctx.clone();
         if let Some(size) = visual.font_size {
             next_block.font_size = Some(size);
+        }
+        if visual.serif {
+            next_block.serif = true;
         }
 
         let is_block = visual.flow == Flow::Block;
