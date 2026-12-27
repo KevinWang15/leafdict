@@ -6,7 +6,7 @@ A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Wi
 
 ## Run
 
-For a built release, unpack the ZIP and open **Leafdict.app** on macOS, **leafdict.exe** on Windows or **leafdict** on Linux. Unsigned builds may require OS approval. The bundled dictionaries are embedded in the executable.
+Download a build from [GitHub Releases](https://github.com/KevinWang15/leafdict/releases). On macOS open the DMG and drag **Leafdict.app** to **Applications**; it is a universal app (Apple Silicon and Intel), signed with a Developer ID and notarized by Apple. On Windows or Linux unpack the ZIP and run **leafdict.exe** or **leafdict**. The Windows and Linux builds are unsigned and may require OS approval. The bundled dictionaries are embedded in the executable.
 
 Search lives in the window title bar. Drag the Leafdict name or the empty space beside the search box to move the window.
 
@@ -20,7 +20,9 @@ To check the effect on macOS or Windows, open the [backdrop test card](docs/back
 
 For Linux desktop-menu integration, place `leafdict` on your desktop session’s `PATH` and copy the contents of the package’s `share/` directory into `~/.local/share/`. The launcher and scalable icon use the same application ID as the native window.
 
-GitHub Actions builds on native macOS, Windows and Linux runners on each push or pull request. Open **Actions → Native builds**, select the run for your commit, and download **Leafdict-macOS** or **Leafdict-Windows** under **Artifacts** after the corresponding job succeeds. Unpack the artifact and then its platform ZIP. Use **Run workflow** on the default branch to build again without a new commit.
+GitHub Actions builds on native macOS, Windows and Linux runners on each push or pull request. Open **Actions → Native builds**, select the run for your commit, and download **Leafdict-macOS** or **Leafdict-Windows** under **Artifacts** after the corresponding job succeeds. Unpack the artifact and then its platform ZIP. Use **Run workflow** on the default branch to build again without a new commit; tick **notarize_macos** to also sign and notarize the Mac app, or **publish_release** to publish a GitHub Release for the version in `Cargo.toml`.
+
+Pushing a `v*` tag that matches the version in `Cargo.toml` (for example `v0.3.16`) builds all three platforms, signs and notarizes the macOS app and DMG, and publishes the GitHub Release. Signing uses the `macos-signing` environment's secrets, which only `main` and `v*` tags can use.
 
 Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your system. From this directory run `cargo run --release --locked`. Use `cargo test --locked` for the test suite. The initial build downloads GPUI and its dependencies.
 

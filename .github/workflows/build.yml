@@ -1,10 +1,24 @@
 name: Native builds
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      notarize_macos:
+        description: Sign and notarize the Mac app and DMG
+        type: boolean
+        default: false
+      publish_release:
+        description: Create a GitHub Release with the notarized macOS DMG and the Windows and Linux ZIPs
+        type: boolean
+        default: false
 permissions:
   contents: read
+# A newer push replaces an older build of the same ref; runs started by hand
+# (which may be notarizing or releasing) are left to finish.
 concurrency:
-  group: native-builds-${{ github.ref }}
-  cancel-in-progress: true
+  group: native-builds-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   desktop:
     strategy:
@@ -17,6 +31,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'macOS'
+        run: rustup target add x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v5
         with:
@@ -47,10 +63,125 @@ jobs:
             python tools/smoke_linux.py target/release/leafdict --caption
             /usr/bin/python3 tools/smoke_tray_linux.py target/release/leafdict
           '
-      - run: python tools/package.py
+      - if: runner.os != 'macOS'
+        run: python tools/package.py
+      # One universal Leafdict.app for Apple Silicon and Intel Macs.
+      - if: runner.os == 'macOS'
+        name: Package a universal Leafdict.app
+        run: |
+          cargo build --release --locked --target x86_64-apple-darwin
+          mkdir -p target/universal
+          lipo -create -output target/universal/leafdict target/release/leafdict target/x86_64-apple-darwin/release/leafdict
+          lipo -archs target/universal/leafdict
+          python tools/package.py --binary target/universal/leafdict --arch universal
       - uses: actions/upload-artifact@v4
         with:
           name: Leafdict-${{ runner.os }}
           path: target/packages/*.zip
           if-no-files-found: error
           compression-level: 0
+
+  notarize:
+    name: Sign and notarize the macOS download
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (inputs.notarize_macos || inputs.publish_release) && github.ref == 'refs/heads/main')
+      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    needs: desktop
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # Holds the signing and notary secrets; only main and v* tags may use it.
+    environment: macos-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Leafdict-macOS
+          path: unsigned
+      - name: Sign, notarize and check the ZIP and the DMG
+        env:
+          MAC_CERTIFICATE_P12: ${{ secrets.MAC_CERTIFICATE_P12 }}
+          MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          MAC_NOTARY_APPLE_ID: ${{ secrets.MAC_NOTARY_APPLE_ID }}
+          MAC_NOTARY_APP_PASSWORD: ${{ secrets.MAC_NOTARY_APP_PASSWORD }}
+          MAC_TEAM_ID: ${{ secrets.MAC_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          zips=(unsigned/Leafdict-*-macos-universal.zip)
+          [ "${#zips[@]}" -eq 1 ] && [ -f "${zips[0]}" ] || { echo "expected one universal macOS ZIP, found: ${zips[*]}" >&2; exit 1; }
+          packaging/macos/notarize.sh "${zips[0]}" signed/Leafdict-macos.zip signed/Leafdict-macos.dmg arm64 x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Leafdict-macOS-notarized
+          path: |
+            signed/Leafdict-macos.zip
+            signed/Leafdict-macos.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish the GitHub Release
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main')
+      || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    needs: [desktop, notarize]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Leafdict-macOS-notarized
+          path: in/macos
+      - uses: actions/download-artifact@v4
+        with:
+          name: Leafdict-Windows
+          path: in/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: Leafdict-Linux
+          path: in/linux
+      - name: Publish the release with all downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -nE 's/^version = "([^"]+)"/\1/p' Cargo.toml | head -n 1)"
+          [ -n "$VERSION" ] || { echo "no version in Cargo.toml" >&2; exit 1; }
+          if [ "${GITHUB_REF_TYPE:-}" = tag ]; then
+            TAG="$GITHUB_REF_NAME"
+            [ "$TAG" = "v$VERSION" ] || { echo "tag $TAG doesn't match Cargo.toml's v$VERSION" >&2; exit 1; }
+          else
+            TAG="v$VERSION"
+          fi
+          mkdir -p assets
+          cp in/macos/Leafdict-macos.dmg "assets/Leafdict-$VERSION-macos-universal.dmg"
+          cp in/macos/Leafdict-macos.zip "assets/Leafdict-$VERSION-macos-universal.zip"
+          cp "in/windows/Leafdict-$VERSION-windows-x86_64.zip" assets/
+          cp "in/linux/Leafdict-$VERSION-linux-x86_64.zip" assets/
+          (cd assets && sha256sum * > SHA256SUMS.txt)
+          cat > notes.md <<EOF
+          ## Leafdict $VERSION
+
+          A native, offline Mandarin Chinese–English dictionary for macOS, Windows and Linux.
+
+          - **macOS** (universal: Apple Silicon and Intel; Developer ID signed and notarized by Apple): \`Leafdict-$VERSION-macos-universal.dmg\`. Open it and drag **Leafdict.app** to **Applications**. The same app is in \`Leafdict-$VERSION-macos-universal.zip\`.
+          - **Windows** (x64): \`Leafdict-$VERSION-windows-x86_64.zip\`. Unpack it and run **leafdict.exe**.
+          - **Linux** (x86_64): \`Leafdict-$VERSION-linux-x86_64.zip\`. Unpack it and run **leafdict**.
+
+          \`SHA256SUMS.txt\` lists the checksum of each download.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber assets/*
+            gh release edit "$TAG" --title "Leafdict $VERSION" --notes-file notes.md
+          else
+            extra=()
+            [ "${GITHUB_REF_TYPE:-}" = tag ] || extra=(--target "$GITHUB_SHA")
+            gh release create "$TAG" assets/* "${extra[@]}" --title "Leafdict $VERSION" --notes-file notes.md
+          fi
