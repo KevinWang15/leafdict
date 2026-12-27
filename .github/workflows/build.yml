@@ -160,12 +160,12 @@ jobs:
           else
             TAG="v$VERSION"
           fi
-          mkdir -p assets
-          cp in/macos/Leafdict-macos.dmg "assets/Leafdict-$VERSION-macos-universal.dmg"
-          cp in/macos/Leafdict-macos.zip "assets/Leafdict-$VERSION-macos-universal.zip"
-          cp "in/windows/Leafdict-$VERSION-windows-x86_64.zip" assets/
-          cp "in/linux/Leafdict-$VERSION-linux-x86_64.zip" assets/
-          (cd assets && sha256sum * > SHA256SUMS.txt)
+          mkdir -p release-assets
+          cp in/macos/Leafdict-macos.dmg "release-assets/Leafdict-$VERSION-macos-universal.dmg"
+          cp in/macos/Leafdict-macos.zip "release-assets/Leafdict-$VERSION-macos-universal.zip"
+          cp "in/windows/Leafdict-$VERSION-windows-x86_64.zip" release-assets/
+          cp "in/linux/Leafdict-$VERSION-linux-x86_64.zip" release-assets/
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
           cat > notes.md <<EOF
           ## Leafdict $VERSION
 
@@ -178,10 +178,10 @@ jobs:
           \`SHA256SUMS.txt\` lists the checksum of each download.
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber assets/*
+            gh release upload "$TAG" --clobber release-assets/*
             gh release edit "$TAG" --title "Leafdict $VERSION" --notes-file notes.md
           else
             extra=()
             [ "${GITHUB_REF_TYPE:-}" = tag ] || extra=(--target "$GITHUB_SHA")
-            gh release create "$TAG" assets/* "${extra[@]}" --title "Leafdict $VERSION" --notes-file notes.md
+            gh release create "$TAG" release-assets/* "${extra[@]}" --title "Leafdict $VERSION" --notes-file notes.md
           fi
