@@ -2,7 +2,15 @@
 
 A native, offline desktop dictionary for Linux, macOS, and Windows. It opens MDict, StarDict, and TSV dictionaries in any language, and keeps a word book with flashcard review and personal notes. Two dictionaries ship inside the executable, so it works with no API key, account, or first-run download: ECDICT (English headwords with Chinese definitions) and CC-CEDICT (Chinese headwords with English meanings).
 
-![Leafdict on Wayland: a translucent title bar and sidebar beside the opaque dictionary entry for “read”](docs/window.png)
+![Leafdict: top matches in the sidebar beside the dictionary entry for “read”, with its definitions, word forms and example sentences](docs/window.png)
+
+| | |
+|---|---|
+| **Search as you type**: English, pinyin without tones, or pasted characters in either script<br>![Search as you type](docs/demo/lookup.gif) | **Your own dictionaries**: link an MDict, StarDict or TSV book in any language; MDict articles keep their pictures and sound<br>![Opening an MDict dictionary](docs/demo/own-dictionaries.gif) |
+| **Offline spelling help**: a likely typo previews the word you meant; other misses offer spellings to pick from<br>![Spelling suggestions](docs/demo/spelling.gif) | **Word book and flashcards**: save words, reveal them, and grade them Again (ten minutes) or Remembered (a day)<br>![Word book and flashcards](docs/demo/word-book-flashcards.gif) |
+| **Familiarity and notes**: rate each entry from New to Mastered and keep a private note on it<br>![Familiarity stars and notes](docs/demo/notes-familiarity.gif) | **Navigation and quick lookup**: follow classifiers, step back and forward, and send words from other apps with `leafdict --lookup`<br>![Navigation and quick lookup](docs/demo/navigation.gif) |
+
+These are recorded from the real app by `demo/record.sh` (see [Demo recordings](#demo-recordings)).
 
 ## Run
 
@@ -29,6 +37,10 @@ Install Rust 1.97 or newer, CMake, and the native C/C++ build tools for your sys
 - **Linux:** X11 or Wayland, a Vulkan-capable graphics driver, a standard UI font and a CJK font. On Ubuntu install `build-essential pkg-config cmake libxkbcommon-x11-dev libwayland-dev libvulkan-dev libfontconfig-dev libfreetype-dev libxcb1-dev libx11-xcb-dev libssl-dev fonts-dejavu-core fonts-noto-cjk`.
 - **macOS:** install Xcode and its Metal toolchain (`xcrun -sdk macosx metal --version` should succeed).
 - **Windows:** use the MSVC Rust toolchain with Visual Studio C++ Build Tools and a Windows SDK.
+
+### Demo recordings
+
+`./demo/record.sh [scene ...]` builds the release binary and re-records the GIFs in `docs/demo/` (all six scenes by default, about a minute), along with `docs/window.png` and `docs/mdict.png`. It runs the real app on a private `Xvfb` display with its own D-Bus session, `xfwm4` window manager and GTK file-chooser portal. Each scene starts from a fresh data folder under `demo/out/`, so recording never touches your dictionaries, settings or files. It needs Linux with `Xvfb`, `xfwm4`, `xdotool`, `xclip`, `xprop`, `xsetroot`, `dbus-daemon`, `xdg-desktop-portal-gtk`, `ffmpeg`, a CJK font, and Python 3 with Pillow.
 
 ## Try it
 
