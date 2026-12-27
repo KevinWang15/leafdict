@@ -293,15 +293,7 @@ impl Desk {
             Page::Search => {
                 let query = self.field.read(cx).query();
                 if query.trim().is_empty() {
-                    ["茶", "學習", "字典", "旅行", "月亮", "森林", "朋友"]
-                        .iter()
-                        .filter_map(|word| {
-                            self.lex
-                                .0
-                                .iter()
-                                .position(|entry| entry.traditional == *word)
-                        })
-                        .collect()
+                    Vec::new()
                 } else {
                     let (hits, corrections) = self.lex.lookup(&query);
                     self.correction_preview = corrections.preview;

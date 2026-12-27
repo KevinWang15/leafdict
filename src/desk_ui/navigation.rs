@@ -238,11 +238,7 @@ impl Desk {
                 b.child(
                     div()
                         .id("clear-search")
-                        .help(
-                            "Clear search",
-                            "Clear the search field and return to the word index.",
-                            None,
-                        )
+                        .help("Clear search", "Clear the search field.", None)
                         .size(px(21.))
                         .flex_none()
                         .flex()
@@ -384,7 +380,12 @@ impl Desk {
         }
         rail = rail.child(nav);
 
-        if matches!(self.page, Page::Search | Page::Saved | Page::History) {
+        let show_index = match self.page {
+            Page::Search => !self.field.read(cx).query().trim().is_empty(),
+            Page::Saved | Page::History => !self.hits.is_empty(),
+            Page::Review | Page::Dictionaries | Page::Settings => false,
+        };
+        if show_index {
             rail = rail.child(self.index(theme, cx));
         } else {
             rail = rail.child(div().flex_1());
@@ -435,7 +436,6 @@ impl Desk {
         let title = match self.page {
             Page::History => "Recent lookups",
             Page::Saved => "Saved words",
-            _ if self.field.read(cx).query().is_empty() => "Featured words",
             _ if self.hits.len() == 64 => "Top matches",
             _ => "Matches",
         };

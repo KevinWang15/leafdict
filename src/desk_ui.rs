@@ -1612,6 +1612,79 @@ impl Desk {
                             ),
                     ),
             );
+        } else if self.page == Page::Search && self.field.read(cx).query().trim().is_empty() {
+            let mod_key = if cfg!(target_os = "macos") {
+                "⌘"
+            } else {
+                "Ctrl+"
+            };
+            let hint_chip = |key: String, label: &'static str| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .px(px(6.5))
+                            .py(px(2.))
+                            .rounded(px(5.))
+                            .bg(rgb(theme.surface_muted))
+                            .border_1()
+                            .border_color(rgb(theme.line))
+                            .text_size(px(11.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(rgb(theme.ink_secondary))
+                            .child(key),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(rgb(theme.muted))
+                            .child(label),
+                    )
+            };
+            body = body.child(
+                div().px(px(30.)).pt(px(136.)).flex().justify_center().child(
+                    div()
+                        .w_full()
+                        .max_w(px(520.))
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(img(navigation::LOGO.clone()).size(px(36.)))
+                        .child(
+                            div()
+                                .mt(px(4.))
+                                .font_family(heading_font())
+                                .text_size(px(21.))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(rgb(theme.ink_heading))
+                                .child("Look up a word"),
+                        )
+                        .child(
+                            div()
+                                .text_center()
+                                .text_size(px(13.))
+                                .line_height(px(20.))
+                                .text_color(rgb(theme.muted))
+                                .child(
+                                    "Search English, Chinese characters, pinyin, or any linked dictionary.",
+                                ),
+                        )
+                        .child(
+                            div()
+                                .mt(px(10.))
+                                .flex()
+                                .flex_wrap()
+                                .justify_center()
+                                .gap(px(14.))
+                                .child(hint_chip(format!("{mod_key}K"), "Search"))
+                                .child(hint_chip(format!("{mod_key}Shift+L"), "Clipboard"))
+                                .child(hint_chip(format!("{mod_key}Shift+H"), "Hover lookup")),
+                        ),
+                ),
+            );
         } else {
             let (headline, detail) = match self.page {
                 Page::Search => (
