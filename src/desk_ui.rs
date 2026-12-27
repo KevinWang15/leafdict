@@ -1,8 +1,8 @@
 use super::*;
 use crate::content::PillStyle;
-use crate::library::TextScale;
+use crate::library::{HoverTrigger, TextScale, ThemeMode};
+use crate::theme::{self, Theme};
 
-const ACTION_INK: u32 = 0x3f433e;
 const SECTIONS: [&str; 3] = ["Definitions", "Word forms", "Example sentences"];
 
 macro_rules! icon {
@@ -70,15 +70,27 @@ fn tinted_button(
         .active(move |style| style.bg(rgb(active_bg)))
 }
 
-pub(super) fn button(id: &'static str) -> Stateful<Div> {
+pub(super) fn button(id: &'static str, theme: Theme) -> Stateful<Div> {
     tinted_button(
-        id, 0xfcfbf7, 0xdad6cc, 0x2c302c, 0xf2efe7, 0xc7c2b6, 0xe8e4d9,
+        id,
+        theme.btn_bg,
+        theme.btn_border,
+        theme.btn_fg,
+        theme.btn_hover_bg,
+        theme.btn_hover_border,
+        theme.btn_active_bg,
     )
 }
 
-pub(super) fn primary_button(id: &'static str) -> Stateful<Div> {
+pub(super) fn primary_button(id: &'static str, theme: Theme) -> Stateful<Div> {
     tinted_button(
-        id, 0x323d35, 0x29332b, 0xfaf9f5, 0x252f27, 0x1e2720, 0x1a221c,
+        id,
+        theme.primary_bg,
+        theme.primary_border,
+        theme.primary_fg,
+        theme.primary_hover_bg,
+        theme.primary_hover_border,
+        theme.primary_active_bg,
     )
 }
 
@@ -98,14 +110,14 @@ pub(super) fn badge_pill(label: impl Into<SharedString>, style: PillStyle) -> Di
         .child(label.into())
 }
 
-fn pinyin_row(reading: &str, tone_colors: bool, size: f32) -> Div {
+fn pinyin_row(reading: &str, tone_colors: bool, dark: bool, size: f32) -> Div {
     let mut row = div().flex().flex_wrap().items_baseline().gap(px(4.));
     for (syllable, tone) in lexicon::pinyin_syllables(reading) {
         row = row.child(
             div()
                 .text_size(px(size))
                 .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(content::tone_color(tone, tone_colors)))
+                .text_color(rgb(content::tone_color(tone, tone_colors, dark)))
                 .child(syllable),
         );
     }
@@ -150,14 +162,20 @@ impl Desk {
         cx.notify();
     }
 
-    fn section(&self, index: usize, title: &str, content: Div, cx: &mut Context<Self>) -> Div {
+    fn section(
+        &self,
+        index: usize,
+        title: &str,
+        content: Div,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let open = self.expanded[index];
         let colorful = self.library.prefs.colorful_content;
-        let dot_color = match (index, colorful) {
-            (0, true) => 0x4f6d56,
-            (1, true) => 0x4a6584,
-            (2, true) => 0x9c6644,
-            _ => 0x9c9990,
+        let dot_color = if colorful {
+            theme.section_dots[index.min(2)]
+        } else {
+            theme.dim
         };
         div()
             .px(px(26.))
@@ -172,16 +190,16 @@ impl Desk {
                     .gap(px(7.))
                     .h(px(32.))
                     .border_b_1()
-                    .border_color(rgb(0xe5e1d8))
+                    .border_color(rgb(theme.line_soft))
                     .cursor_pointer()
                     .text_size(px(12.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(0x464843))
-                    .hover(|s| s.text_color(rgb(INK)))
+                    .text_color(rgb(theme.ink_secondary))
+                    .hover(move |s| s.text_color(rgb(theme.ink)))
                     .child(if open {
-                        icon!("chevron-down", 13., MUTED)
+                        icon!("chevron-down", 13., theme.muted)
                     } else {
-                        icon!("chevron-right", 13., MUTED)
+                        icon!("chevron-right", 13., theme.muted)
                     })
                     .child(div().size(px(6.)).rounded_full().bg(rgb(dot_color)))
                     .child(div().flex_1().min_w_0().truncate().child(title.to_owned()))
@@ -193,7 +211,7 @@ impl Desk {
             .when(open, |section| section.child(content))
     }
 
-    fn familiarity_inline(&self, id: usize, cx: &mut Context<Self>) -> Div {
+    fn familiarity_inline(&self, id: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
         let key = &self.lex.0[id].key;
         let rating = self.library.rating(key);
         let colorful = self.library.prefs.colorful_content;
@@ -201,8 +219,16 @@ impl Desk {
         let levels = ["New", "Learning", "Familiar", "Confident", "Mastered"];
         for (index, label) in levels.iter().enumerate() {
             let level = index as u8 + 1;
-            let active_star = if colorful { 0xc98838 } else { 0x56554f };
-            let hover_star = if colorful { 0xb57224 } else { 0x2c302c };
+            let active_star = if colorful {
+                theme.star_active
+            } else {
+                theme.ink_secondary
+            };
+            let hover_star = if colorful {
+                theme.star_hover
+            } else {
+                theme.ink
+            };
             stars = stars.child(
                 div()
                     .id(("rating", level as usize))
@@ -226,7 +252,7 @@ impl Desk {
                     .text_color(rgb(if level <= rating {
                         active_star
                     } else {
-                        0xb8b4aa
+                        theme.star_empty
                     }))
                     .hover(move |style| style.text_color(rgb(hover_star)))
                     .child(if level <= rating { "★" } else { "☆" })
@@ -245,7 +271,7 @@ impl Desk {
             .and_then(|i| levels.get(i as usize))
             .copied()
             .unwrap_or("Unrated");
-        let level_pill = content::familiarity_style(rating, colorful);
+        let level_pill = content::familiarity_style(rating, colorful, theme.dark);
 
         div()
             .flex()
@@ -254,7 +280,7 @@ impl Desk {
             .child(
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme.muted))
                     .child("Familiarity"),
             )
             .child(stars)
@@ -263,12 +289,12 @@ impl Desk {
             } else {
                 div()
                     .text_size(px(12.))
-                    .text_color(rgb(0x88867e))
+                    .text_color(rgb(theme.dim))
                     .child(level_label)
             })
     }
 
-    fn note_panel(&self, id: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn note_panel(&self, id: usize, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let key = &self.lex.0[id].key;
         let note = self.library.note(key);
         let colorful = self.library.prefs.colorful_content;
@@ -295,32 +321,44 @@ impl Desk {
                             .px(px(10.))
                             .border_1()
                             .rounded(px(8.))
-                            .border_color(rgb(if colorful { 0xb56c49 } else { ACTION_INK }))
-                            .bg(rgb(if colorful { 0xfdf8f2 } else { 0xfcfbf7 }))
+                            .border_color(rgb(if colorful {
+                                theme.note_accent
+                            } else {
+                                theme.search_focus_border
+                            }))
+                            .bg(rgb(if colorful { theme.note_bg } else { theme.card }))
+                            .text_color(rgb(theme.ink))
                             .child(editor.clone()),
                     )
                     .child(
-                        primary_button("save-note")
+                        primary_button("save-note", theme)
                             .child("Save note")
                             .on_click(cx.listener(|desk, _, window, cx| {
                                 desk.finish_note(cx);
                                 window.focus(&desk.focus, cx);
                             })),
                     )
-                    .child(button("cancel-note").child("Cancel").on_click(cx.listener(
-                        |desk, _, window, cx| {
-                            desk.note_editor = None;
-                            window.focus(&desk.focus, cx);
-                            cx.notify();
-                        },
-                    )))
+                    .child(
+                        button("cancel-note", theme)
+                            .child("Cancel")
+                            .on_click(cx.listener(|desk, _, window, cx| {
+                                desk.note_editor = None;
+                                window.focus(&desk.focus, cx);
+                                cx.notify();
+                            })),
+                    )
                     .into_any_element(),
             )
         } else if !note.is_empty() {
             let (bg, border, accent, label_fg) = if colorful {
-                (0xfaf1e8, 0xe7d4c3, 0xb56c49, 0x965132)
+                (
+                    theme.note_bg,
+                    theme.note_border,
+                    theme.note_accent,
+                    theme.note_label,
+                )
             } else {
-                (0xf4f1ea, 0xe2ded4, 0x9c9990, 0x5a5953)
+                (theme.panel, theme.line, theme.dim, theme.ink_secondary)
             };
             Some(
                 div()
@@ -367,7 +405,7 @@ impl Desk {
                                     .mt(px(3.))
                                     .text_size(px(13.5))
                                     .line_height(px(20.))
-                                    .text_color(rgb(INK))
+                                    .text_color(rgb(theme.ink))
                                     .child(note.to_owned()),
                             ),
                     )
@@ -430,6 +468,7 @@ impl Desk {
         line_px: f32,
         delta: f32,
         colorful: bool,
+        theme: Theme,
         cx: &mut Context<Self>,
     ) -> Div {
         let font_px = style
@@ -437,7 +476,29 @@ impl Desk {
             .map(|s| (s + delta).clamp(11.0, 26.0))
             .unwrap_or(body_px);
         let row_lh = (font_px * 1.54).max(line_px);
-        let styled = StyledText::new(text.to_owned()).with_highlights(runs.iter().cloned());
+        let adapted_runs: Vec<_> = if theme.dark {
+            runs.iter()
+                .map(|(range, hl)| {
+                    let mut hl = *hl;
+                    if let Some(bg) = hl.background_color {
+                        hl.background_color = Some(theme::adapt_mdict_bg(bg, true));
+                    }
+                    if let Some(fg) = hl.color {
+                        hl.color = Some(theme::adapt_mdict_fg(fg, true));
+                    }
+                    if let Some(mut ul) = hl.underline
+                        && let Some(c) = ul.color
+                    {
+                        ul.color = Some(theme::adapt_mdict_fg(c, true));
+                        hl.underline = Some(ul);
+                    }
+                    (range.clone(), hl)
+                })
+                .collect()
+        } else {
+            runs.to_vec()
+        };
+        let styled = StyledText::new(text.to_owned()).with_highlights(adapted_runs);
         let text_el: AnyElement = if style.links.is_empty() {
             styled.into_any_element()
         } else {
@@ -468,7 +529,11 @@ impl Desk {
                         .min_w(px(14.))
                         .flex_none()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(if colorful { 0x56645a } else { MUTED }))
+                        .text_color(rgb(if colorful {
+                            theme.brand_dot
+                        } else {
+                            theme.muted
+                        }))
                         .child(marker.clone()),
                 )
                 .child(div().flex_1().min_w_0().child(text_el))
@@ -482,10 +547,11 @@ impl Desk {
             .when(style.serif && text.is_ascii(), |el| {
                 el.font_family(heading_font())
             })
-            .text_color(rgb(INK))
+            .text_color(rgb(theme.ink))
             .child(inner)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_mdict_article(
         &self,
         article: &article::Article,
@@ -493,6 +559,7 @@ impl Desk {
         line_px: f32,
         delta: f32,
         colorful: bool,
+        theme: Theme,
         cx: &mut Context<Self>,
     ) -> Div {
         let mut container = div().pt(px(16.)).flex().flex_col().gap(px(7.));
@@ -505,18 +572,16 @@ impl Desk {
                         div()
                             .py_2()
                             .text_size(px(body_px))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme.muted))
                             .child(text.clone()),
                     );
                     index += 1;
                 }
                 article::Block::Divider(color) => {
                     container = container.child(
-                        div()
-                            .my(px(6.))
-                            .h(px(1.))
-                            .w_full()
-                            .bg(color.unwrap_or_else(|| rgb(LINE).into())),
+                        div().my(px(6.)).h(px(1.)).w_full().bg(color
+                            .map(|c| theme::adapt_mdict_border(c, theme.dark))
+                            .unwrap_or_else(|| rgb(theme.line).into())),
                     );
                     index += 1;
                 }
@@ -527,7 +592,8 @@ impl Desk {
                             .rounded(px(8.))
                             .overflow_hidden()
                             .border_1()
-                            .border_color(rgb(LINE))
+                            .border_color(rgb(theme.line))
+                            .when(theme.dark, |frame| frame.bg(rgb(0xf6f5f0)).p(px(4.)))
                             .self_start()
                             .child(
                                 img(image.clone())
@@ -543,9 +609,9 @@ impl Desk {
                     let key = key.clone();
                     let caption = key.rsplit('/').next().unwrap_or(&key).to_owned();
                     let (bg, border, fg) = if colorful {
-                        (0xe3ece2, 0xcad9c9, 0x3b5640)
+                        (theme.sage_bg, theme.sage_border, theme.sage_fg)
                     } else {
-                        (0xefece4, 0xd8d4ca, ACTION_INK)
+                        (theme.surface_muted, theme.line_strong, theme.ink_secondary)
                     };
                     container = container.child(
                         div()
@@ -604,6 +670,7 @@ impl Desk {
                                     line_px,
                                     delta,
                                     colorful,
+                                    theme,
                                     cx,
                                 ));
                             }
@@ -619,10 +686,12 @@ impl Desk {
                             box_div = box_div.ml(px(f32::from(style.indent) * 14.));
                         }
                         if let Some(bg) = style.background {
-                            box_div = box_div.bg(bg);
+                            box_div = box_div.bg(theme::adapt_mdict_bg(bg, theme.dark));
                         }
                         if let Some(border) = style.border_color {
-                            box_div = box_div.border_1().border_color(border);
+                            box_div = box_div
+                                .border_1()
+                                .border_color(theme::adapt_mdict_border(border, theme.dark));
                         }
                         if let Some((width, bar_color)) = style.border_left {
                             box_div = box_div
@@ -634,7 +703,7 @@ impl Desk {
                                         .w(px(width.clamp(2.0, 3.5)))
                                         .flex_none()
                                         .rounded_full()
-                                        .bg(bar_color),
+                                        .bg(theme::adapt_mdict_fg(bar_color, theme.dark)),
                                 )
                                 .child(lines);
                         } else {
@@ -644,7 +713,7 @@ impl Desk {
                         index = end;
                     } else {
                         let mut line = self.render_mdict_text_line(
-                            index, text, runs, style, body_px, line_px, delta, colorful, cx,
+                            index, text, runs, style, body_px, line_px, delta, colorful, theme, cx,
                         );
                         if style.indent > 0 {
                             line = line.ml(px(f32::from(style.indent) * 14.));
@@ -658,7 +727,7 @@ impl Desk {
         container
     }
 
-    fn review_controls(&self, id: usize, cx: &mut Context<Self>) -> Div {
+    fn review_controls(&self, id: usize, theme: Theme, cx: &mut Context<Self>) -> Div {
         let colorful = self.library.prefs.colorful_content;
         let mut bar = div()
             .px(px(28.))
@@ -670,21 +739,27 @@ impl Desk {
             .justify_end()
             .gap(px(10.))
             .border_t_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(0xf4f1ea));
+            .border_color(rgb(theme.line))
+            .bg(rgb(theme.panel));
         let keycap = |key: &'static str, light: bool| {
             div()
                 .ml(px(4.))
                 .px(px(5.))
                 .py(px(1.))
                 .rounded(px(4.))
-                .bg(rgba(if light { 0xffffff28 } else { 0x00000010 }))
+                .bg(rgba(if light {
+                    0xffffff28
+                } else if theme.dark {
+                    0xffffff18
+                } else {
+                    0x00000010
+                }))
                 .text_size(px(10.5))
                 .child(key)
         };
         if !self.revealed || !self.due_only {
             return bar.child(
-                primary_button("advance-card")
+                primary_button("advance-card", theme)
                     .h(px(34.))
                     .px(px(14.))
                     .child(if self.revealed {
@@ -699,27 +774,33 @@ impl Desk {
         let days = self.library.remembered_days(&self.lex.0[id].key);
         let again = if colorful {
             tinted_button(
-                "again", 0xf7e7e0, 0xe3c3b6, 0x9c4938, 0xf1d9cf, 0xd8b0a0, 0xe8cabd,
+                "again",
+                theme.danger_bg,
+                theme.danger_border,
+                theme.danger_fg,
+                theme.danger_hover_bg,
+                theme.danger_hover_border,
+                theme.danger_active_bg,
             )
             .h(px(34.))
             .px(px(14.))
         } else {
-            button("again").h(px(34.)).px(px(14.))
+            button("again", theme).h(px(34.)).px(px(14.))
         };
         let remembered = if colorful {
             tinted_button(
                 "remembered",
-                0x49694e,
-                0x3d5942,
-                0xfaf9f5,
-                0x3d5942,
-                0x324a36,
-                0x324a36,
+                theme.remembered_bg,
+                theme.remembered_border,
+                theme.remembered_fg,
+                theme.remembered_hover_bg,
+                theme.remembered_hover_border,
+                theme.remembered_hover_border,
             )
             .h(px(34.))
             .px(px(14.))
         } else {
-            primary_button("remembered").h(px(34.)).px(px(14.))
+            primary_button("remembered", theme).h(px(34.)).px(px(14.))
         };
         bar = bar.child(
             again
@@ -738,7 +819,7 @@ impl Desk {
         )
     }
 
-    fn reading_pane(&mut self, cx: &mut Context<Self>) -> Div {
+    fn reading_pane(&mut self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let review = self.page == Page::Review;
         let rich = if !review || self.revealed {
             self.selected_article(cx)
@@ -751,6 +832,7 @@ impl Desk {
             .map(str::to_owned);
         let colorful = self.library.prefs.colorful_content;
         let tone_colors = self.library.prefs.tone_colors;
+        let dark = theme.dark;
         let scale = self.library.prefs.text_scale;
         let body_px = scale.body_px();
         let line_px = scale.line_px();
@@ -761,16 +843,16 @@ impl Desk {
             .id("article")
             .track_scroll(&self.article_scroll)
             .overflow_y_scroll()
-            .scrollbar_color(rgb(0xbcb7ac))
+            .scrollbar_color(rgb(theme.scrollbar))
             .flex_1()
             .min_h_0()
-            .bg(rgb(PAPER));
+            .bg(rgb(theme.paper));
 
         if let Some(entry) = entry
             && review
             && !self.revealed
         {
-            let src_style = content::source_style(&entry.source, colorful);
+            let src_style = content::source_style(&entry.source, colorful, dark);
             let show_trad = entry.source == lexicon::Source::Cedict
                 && !entry.traditional.is_empty()
                 && entry.traditional != entry.headword;
@@ -790,9 +872,9 @@ impl Desk {
                             .py(px(38.))
                             .rounded(px(14.))
                             .border_1()
-                            .border_color(rgb(LINE))
-                            .bg(rgb(0xfcfbf8))
-                            .shadow_sm()
+                            .border_color(rgb(theme.line))
+                            .bg(rgb(theme.card))
+                            .when(!dark, |c| c.shadow_sm())
                             .flex()
                             .flex_col()
                             .items_center()
@@ -813,14 +895,14 @@ impl Desk {
                                                 word.font_family(heading_font())
                                             })
                                             .font_weight(FontWeight::BOLD)
-                                            .text_color(rgb(INK))
+                                            .text_color(rgb(theme.ink_heading))
                                             .child(entry.headword.clone()),
                                     )
                                     .when(show_trad, |row| {
                                         row.child(
                                             div()
                                                 .text_size(px(20.))
-                                                .text_color(rgb(MUTED))
+                                                .text_color(rgb(theme.muted))
                                                 .child(entry.traditional.clone()),
                                         )
                                     }),
@@ -829,7 +911,7 @@ impl Desk {
                                 div()
                                     .mt(px(4.))
                                     .text_size(px(13.5))
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(theme.muted))
                                     .child("Recall the pronunciation and meaning."),
                             )
                             .child(
@@ -838,11 +920,11 @@ impl Desk {
                                     .px(px(11.))
                                     .py(px(4.))
                                     .rounded_full()
-                                    .bg(rgb(0xf2efe7))
+                                    .bg(rgb(theme.surface_muted))
                                     .border_1()
-                                    .border_color(rgb(0xe5e1d8))
+                                    .border_color(rgb(theme.line))
                                     .text_size(px(11.5))
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(theme.muted))
                                     .child("Press Enter or Space to reveal"),
                             ),
                     ),
@@ -869,7 +951,7 @@ impl Desk {
             let show_trad = entry.source == lexicon::Source::Cedict
                 && !entry.traditional.is_empty()
                 && entry.traditional != entry.headword;
-            let src_style = content::source_style(&entry.source, colorful);
+            let src_style = content::source_style(&entry.source, colorful, dark);
             let fields = content::ordered_forms(entry, &reading);
             let has_forms = !fields.is_empty();
             let samples = content::examples(entry);
@@ -877,10 +959,16 @@ impl Desk {
 
             let listen_btn = if colorful {
                 tinted_button(
-                    "listen", 0xe3ece2, 0xcad9c9, 0x3b5640, 0xd8e5d7, 0xb8ccb7, 0xcedecf,
+                    "listen",
+                    theme.sage_bg,
+                    theme.sage_border,
+                    theme.sage_fg,
+                    theme.sage_hover_bg,
+                    theme.sage_hover_border,
+                    theme.sage_active_bg,
                 )
             } else {
-                button("listen")
+                button("listen", theme)
             }
             .help(
                 "Play pronunciation",
@@ -894,7 +982,11 @@ impl Desk {
             .child(icon!(
                 "volume-2",
                 13.5,
-                if colorful { 0x45634a } else { ACTION_INK }
+                if colorful {
+                    theme.sage_fg
+                } else {
+                    theme.ink_secondary
+                }
             ))
             .child(if self.speaking {
                 "Playing…"
@@ -912,12 +1004,12 @@ impl Desk {
                             .px(px(9.))
                             .py(px(3.))
                             .rounded(px(7.))
-                            .bg(rgb(0xf2efe7))
+                            .bg(rgb(theme.surface_muted))
                             .border_1()
-                            .border_color(rgb(0xe2ded4))
+                            .border_color(rgb(theme.line))
                             .flex()
                             .items_center()
-                            .child(pinyin_row(&entry.reading, tone_colors, 13.5)),
+                            .child(pinyin_row(&entry.reading, tone_colors, dark, 13.5)),
                     )
                 } else if !reading.is_empty() {
                     Some(
@@ -925,13 +1017,13 @@ impl Desk {
                             .px(px(9.))
                             .py(px(3.))
                             .rounded(px(7.))
-                            .bg(rgb(0xf2efe7))
+                            .bg(rgb(theme.surface_muted))
                             .border_1()
-                            .border_color(rgb(0xe2ded4))
+                            .border_color(rgb(theme.line))
                             .flex()
                             .items_center()
                             .text_size(px(13.))
-                            .text_color(rgb(0x4b4c47))
+                            .text_color(rgb(theme.ink_secondary))
                             .child(format!("/{reading}/")),
                     )
                 } else {
@@ -940,8 +1032,8 @@ impl Desk {
 
             let note_btn =
                 (!review && !editing_note).then(|| {
-                    button("edit-note")
-                        .child(icon!("notebook-pen", 12.5, ACTION_INK))
+                    button("edit-note", theme)
+                        .child(icon!("notebook-pen", 12.5, theme.ink_secondary))
                         .child(if note.is_empty() {
                             "Add note"
                         } else {
@@ -956,25 +1048,25 @@ impl Desk {
                 if saved && colorful {
                     tinted_button(
                         "save-entry",
-                        0xf5e5d9,
-                        0xe3c8b4,
-                        0x9b5535,
-                        0xedd8c8,
-                        0xd7b79f,
-                        0xe6cbb7,
+                        theme.terracotta_bg,
+                        theme.terracotta_border,
+                        theme.terracotta_fg,
+                        theme.terracotta_hover_bg,
+                        theme.terracotta_hover_border,
+                        theme.terracotta_active_bg,
                     )
                 } else if saved {
                     tinted_button(
                         "save-entry",
-                        0xebe7dd,
-                        0xcac5b9,
-                        0x2c302c,
-                        0xe3dfd4,
-                        0xb8b2a5,
-                        0xdad5c9,
+                        theme.track,
+                        theme.line_strong,
+                        theme.ink,
+                        theme.rail_active,
+                        theme.divider_hover,
+                        theme.surface_muted,
                     )
                 } else {
-                    button("save-entry")
+                    button("save-entry", theme)
                 }
                 .help(
                     if saved { "Unsave word" } else { "Save word" },
@@ -993,10 +1085,14 @@ impl Desk {
                     icon!(
                         "bookmark-filled",
                         13.,
-                        if colorful { 0x9b5535 } else { ACTION_INK }
+                        if colorful {
+                            theme.terracotta_fg
+                        } else {
+                            theme.ink_secondary
+                        }
                     )
                 } else {
-                    icon!("bookmark", 13., ACTION_INK)
+                    icon!("bookmark", 13., theme.ink_secondary)
                 })
                 .child(if saved { "Saved" } else { "Save word" })
                 .on_click(cx.listener(|desk, _, _, cx| desk.toggle(cx)))
@@ -1006,15 +1102,15 @@ impl Desk {
                 if just_copied && colorful {
                     tinted_button(
                         "copy-entry",
-                        0xe3ece2,
-                        0xcad9c9,
-                        0x3b5640,
-                        0xd8e5d7,
-                        0xb8ccb7,
-                        0xcedecf,
+                        theme.sage_bg,
+                        theme.sage_border,
+                        theme.sage_fg,
+                        theme.sage_hover_bg,
+                        theme.sage_hover_border,
+                        theme.sage_active_bg,
                     )
                 } else {
-                    button("copy-entry")
+                    button("copy-entry", theme)
                 }
                 .min_w(px(90.))
                 .help(
@@ -1030,9 +1126,9 @@ impl Desk {
                     "copy",
                     13.,
                     if just_copied && colorful {
-                        0x45634a
+                        theme.sage_fg
                     } else {
-                        ACTION_INK
+                        theme.ink_secondary
                     }
                 ))
                 .child(if just_copied {
@@ -1053,8 +1149,8 @@ impl Desk {
                 .items_center()
                 .gap(px(7.))
                 .child(listen_btn)
-                .child(div().w(px(1.)).h(px(18.)).mx(px(1.)).bg(rgb(0xdfdcd3)))
-                .child(self.familiarity_inline(entry_id, cx))
+                .child(div().w(px(1.)).h(px(18.)).mx(px(1.)).bg(rgb(theme.line)))
+                .child(self.familiarity_inline(entry_id, theme, cx))
                 .children(note_btn)
                 .children(save_btn)
                 .children(copy_btn);
@@ -1086,7 +1182,7 @@ impl Desk {
                                             word.font_family(heading_font())
                                         })
                                         .font_weight(FontWeight::BOLD)
-                                        .text_color(rgb(0x1a1e1c))
+                                        .text_color(rgb(theme.ink_heading))
                                         .child(entry.headword.clone()),
                                 )
                                 .when(show_trad, |row| {
@@ -1095,11 +1191,11 @@ impl Desk {
                                             .px(px(7.5))
                                             .py(px(2.5))
                                             .rounded(px(6.))
-                                            .bg(rgb(0xefece4))
+                                            .bg(rgb(theme.surface_muted))
                                             .border_1()
-                                            .border_color(rgb(0xe0dcd2))
+                                            .border_color(rgb(theme.line))
                                             .text_size(px(12.5))
-                                            .text_color(rgb(0x52514b))
+                                            .text_color(rgb(theme.ink_secondary))
                                             .child(format!("繁 {}", entry.traditional)),
                                     )
                                 })
@@ -1114,20 +1210,27 @@ impl Desk {
                         ),
                 )
                 .child(action_bar)
-                .children(self.note_panel(entry_id, cx))
+                .children(self.note_panel(entry_id, theme, cx))
                 .when(!multi_section, |hdr| {
-                    hdr.child(div().mt(px(18.)).h(px(1.)).w_full().bg(rgb(0xe5e1d8)))
+                    hdr.child(
+                        div()
+                            .mt(px(18.))
+                            .h(px(1.))
+                            .w_full()
+                            .bg(rgb(theme.line_soft)),
+                    )
                 });
 
             body = body.child(header_block);
 
             let meanings = if let Some(article) = rich {
-                self.render_mdict_article(&article, body_px, line_px, delta, colorful, cx)
+                self.render_mdict_article(&article, body_px, line_px, delta, colorful, theme, cx)
             } else if entry.source == lexicon::Source::Cedict {
                 let parsed = content::parse_cedict_senses(entry.definitions());
                 let mut block = div().pt(px(12.)).flex().flex_col().gap(px(9.));
                 for (num, sense) in parsed.senses.iter().enumerate() {
-                    let gloss = content::format_cedict_gloss(&sense.body, colorful, tone_colors);
+                    let gloss =
+                        content::format_cedict_gloss(&sense.body, colorful, tone_colors, dark);
                     let styled = StyledText::new(gloss.text).with_highlights(gloss.runs);
                     let gloss_el: AnyElement = if gloss.links.is_empty() {
                         styled.into_any_element()
@@ -1152,13 +1255,13 @@ impl Desk {
                             .size(px(20.))
                             .flex_none()
                             .rounded_full()
-                            .bg(rgb(0xefece4))
+                            .bg(rgb(theme.surface_muted))
                             .flex()
                             .items_center()
                             .justify_center()
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0x5e5c56))
+                            .text_color(rgb(theme.muted))
                             .child(format!("{}", num + 1)),
                     );
 
@@ -1172,7 +1275,7 @@ impl Desk {
                     for tag in &sense.tags {
                         right = right.child(badge_pill(
                             tag.clone(),
-                            content::register_style(tag, colorful),
+                            content::register_style(tag, colorful, dark),
                         ));
                     }
                     right = right.child(
@@ -1181,7 +1284,7 @@ impl Desk {
                             .min_w(px(180.))
                             .text_size(px(body_px))
                             .line_height(px(line_px))
-                            .text_color(rgb(INK))
+                            .text_color(rgb(theme.ink))
                             .child(gloss_el),
                     );
                     line_row = line_row.child(right);
@@ -1192,7 +1295,7 @@ impl Desk {
                         .mt(px(6.))
                         .pt(px(10.))
                         .border_t_1()
-                        .border_color(rgb(0xebe7de))
+                        .border_color(rgb(theme.line_soft))
                         .flex()
                         .flex_wrap()
                         .items_center()
@@ -1202,7 +1305,7 @@ impl Desk {
                                 .mr(px(2.))
                                 .text_size(px(11.5))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(MUTED))
+                                .text_color(rgb(theme.muted))
                                 .child("Classifiers"),
                         );
                     for (idx, cl) in parsed.classifiers.iter().enumerate() {
@@ -1214,29 +1317,43 @@ impl Desk {
                                 .py(px(3.))
                                 .rounded(px(7.))
                                 .border_1()
-                                .border_color(rgb(if colorful { 0xd0dccf } else { 0xdcd7cc }))
-                                .bg(rgb(if colorful { 0xf3f7f2 } else { 0xf4f1ea }))
+                                .border_color(rgb(if colorful {
+                                    theme.classifier_border
+                                } else {
+                                    theme.line
+                                }))
+                                .bg(rgb(if colorful {
+                                    theme.classifier_bg
+                                } else {
+                                    theme.panel
+                                }))
                                 .cursor_pointer()
                                 .flex()
                                 .items_baseline()
                                 .gap(px(5.))
-                                .hover(|s| {
-                                    s.bg(rgb(if colorful { 0xe6efe5 } else { 0xebe7dd }))
-                                        .border_color(rgb(if colorful {
-                                            0xaec4ad
+                                .hover(move |s| {
+                                    s.bg(rgb(if colorful {
+                                        theme.classifier_hover_bg
+                                    } else {
+                                        theme.track
+                                    }))
+                                    .border_color(rgb(
+                                        if colorful {
+                                            theme.classifier_hover_border
                                         } else {
-                                            0xc4bfb3
-                                        }))
+                                            theme.line_strong
+                                        },
+                                    ))
                                 })
                                 .child(
                                     div()
                                         .text_size(px(13.5))
                                         .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(INK))
+                                        .text_color(rgb(theme.ink))
                                         .child(cl.simplified.clone()),
                                 )
                                 .when(!cl.reading.is_empty(), |chip| {
-                                    chip.child(pinyin_row(&cl.reading, tone_colors, 11.5))
+                                    chip.child(pinyin_row(&cl.reading, tone_colors, dark, 11.5))
                                 })
                                 .on_click(cx.listener(move |desk, _, window, cx| {
                                     desk.jump_to_term(&target, window, cx);
@@ -1256,13 +1373,13 @@ impl Desk {
                             .size(px(20.))
                             .flex_none()
                             .rounded_full()
-                            .bg(rgb(0xefece4))
+                            .bg(rgb(theme.surface_muted))
                             .flex()
                             .items_center()
                             .justify_center()
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(0x5e5c56))
+                            .text_color(rgb(theme.muted))
                             .child(format!("{}", num + 1)),
                     );
 
@@ -1274,11 +1391,11 @@ impl Desk {
                         .items_center()
                         .gap(px(6.));
                     if let Some(pos) = parsed.pos {
-                        let style = content::pos_style(&pos, colorful);
+                        let style = content::pos_style(&pos, colorful, dark);
                         content_row = content_row.child(badge_pill(pos, style));
                     }
                     for domain in parsed.domains {
-                        let style = content::domain_style(&domain, colorful);
+                        let style = content::domain_style(&domain, colorful, dark);
                         content_row = content_row.child(badge_pill(domain, style));
                     }
                     content_row = content_row.child(
@@ -1287,7 +1404,7 @@ impl Desk {
                             .min_w(px(180.))
                             .text_size(px(body_px))
                             .line_height(px(line_px))
-                            .text_color(rgb(INK))
+                            .text_color(rgb(theme.ink))
                             .child(parsed.text),
                     );
                     row = row.child(content_row);
@@ -1310,8 +1427,8 @@ impl Desk {
                     .py(px(7.))
                     .rounded(px(8.))
                     .border_1()
-                    .border_color(rgb(LINE))
-                    .bg(rgb(0xf4f1ea))
+                    .border_color(rgb(theme.line))
+                    .bg(rgb(theme.panel))
                     .flex()
                     .flex_col()
                     .gap(px(2.))
@@ -1319,26 +1436,38 @@ impl Desk {
                         div()
                             .text_size(px(10.5))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme.muted))
                             .child(*caption),
                     );
                 if is_pinyin && entry.source == lexicon::Source::Cedict {
-                    card = card.child(pinyin_row(&entry.reading, tone_colors, 13.5));
+                    card = card.child(pinyin_row(&entry.reading, tone_colors, dark, 13.5));
                 } else {
                     card = card.child(
                         div()
                             .text_size(px(13.5))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(if clickable && colorful { 0x3b5d82 } else { INK }))
+                            .text_color(rgb(if clickable && colorful {
+                                theme.link_fg
+                            } else {
+                                theme.ink
+                            }))
                             .child((*value).to_owned()),
                     );
                 }
                 if clickable {
                     card = card
                         .cursor_pointer()
-                        .hover(|s| {
-                            s.bg(rgb(if colorful { 0xedf2f6 } else { 0xebe7dd }))
-                                .border_color(rgb(if colorful { 0xb5c9dc } else { 0xcac5b9 }))
+                        .hover(move |s| {
+                            s.bg(rgb(if colorful {
+                                theme.form_hover_bg
+                            } else {
+                                theme.track
+                            }))
+                            .border_color(rgb(if colorful {
+                                theme.form_hover_border
+                            } else {
+                                theme.line_strong
+                            }))
                         })
                         .on_click(cx.listener(move |desk, _, window, cx| {
                             desk.jump_to_term(&target, window, cx);
@@ -1349,22 +1478,22 @@ impl Desk {
 
             body = body
                 .child(if multi_section {
-                    self.section(0, SECTIONS[0], meanings, cx)
+                    self.section(0, SECTIONS[0], meanings, theme, cx)
                 } else {
                     meanings.px(px(26.)).max_w(px(780.))
                 })
                 .when(has_forms, |body| {
-                    body.child(self.section(1, SECTIONS[1], forms, cx))
+                    body.child(self.section(1, SECTIONS[1], forms, theme, cx))
                 });
             if !samples.is_empty() {
                 let mut sentences = div().pt(px(10.)).flex().flex_col().gap(px(8.));
                 let (card_bg, card_border, accent_bar) = if colorful {
-                    (0xf1f4f2, 0xe1e7e3, 0x7a9386)
+                    (theme.example_bg, theme.example_border, theme.example_bar)
                 } else {
-                    (0xf4f1ea, 0xe3dfd6, 0xa8a49b)
+                    (theme.panel, theme.line, theme.dim)
                 };
                 for &(primary, translation) in samples {
-                    let runs = content::highlight_term(primary, &entry.headword, colorful);
+                    let runs = content::highlight_term(primary, &entry.headword, colorful, dark);
                     sentences = sentences.child(
                         div()
                             .px(px(13.))
@@ -1391,7 +1520,7 @@ impl Desk {
                                         div()
                                             .text_size(px(body_px))
                                             .line_height(px(line_px))
-                                            .text_color(rgb(INK))
+                                            .text_color(rgb(theme.ink))
                                             .child(StyledText::new(primary).with_highlights(runs)),
                                     )
                                     .child(
@@ -1399,13 +1528,13 @@ impl Desk {
                                             .mt(px(3.))
                                             .text_size(px((body_px - 1.0).max(12.0)))
                                             .line_height(px((line_px - 2.0).max(18.0)))
-                                            .text_color(rgb(0x575853))
+                                            .text_color(rgb(theme.example_translation))
                                             .child(translation),
                                     ),
                             ),
                     );
                 }
-                body = body.child(self.section(2, SECTIONS[2], sentences, cx));
+                body = body.child(self.section(2, SECTIONS[2], sentences, theme, cx));
             }
             body = body.child(
                 div()
@@ -1414,7 +1543,7 @@ impl Desk {
                     .pb(px(24.))
                     .max_w(px(780.))
                     .text_size(px(11.5))
-                    .text_color(rgb(0x8e8c84))
+                    .text_color(rgb(theme.dim))
                     .child(format!("Source · {}", entry.citation())),
             );
         } else if review
@@ -1443,8 +1572,8 @@ impl Desk {
                             .p(px(28.))
                             .rounded(px(14.))
                             .border_1()
-                            .border_color(rgb(LINE))
-                            .bg(rgb(0xfcfbf8))
+                            .border_color(rgb(theme.line))
+                            .bg(rgb(theme.card))
                             .flex()
                             .flex_col()
                             .items_center()
@@ -1452,16 +1581,16 @@ impl Desk {
                             .child(badge_pill(
                                 format!("Next review {when}"),
                                 if colorful {
-                                    PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42)
+                                    PillStyle::new(theme.sage_bg, theme.sage_border, theme.sage_fg)
                                 } else {
-                                    PillStyle::MONO
+                                    PillStyle::mono(dark)
                                 },
                             ))
                             .child(
                                 div()
                                     .text_size(px(20.))
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(INK))
+                                    .text_color(rgb(theme.ink_heading))
                                     .child("All caught up"),
                             )
                             .child(
@@ -1469,11 +1598,11 @@ impl Desk {
                                     .text_center()
                                     .text_size(px(13.))
                                     .line_height(px(20.))
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(theme.muted))
                                     .child("You can still review every saved word in Free practice without changing due dates."),
                             )
                             .child(
-                                primary_button("caught-up-practice")
+                                primary_button("caught-up-practice", theme)
                                     .mt(px(6.))
                                     .child("Practice all")
                                     .on_click(cx.listener(|desk, _, _, cx| {
@@ -1510,8 +1639,8 @@ impl Desk {
                         .p(px(28.))
                         .rounded(px(14.))
                         .border_1()
-                        .border_color(rgb(LINE))
-                        .bg(rgb(0xfcfbf8))
+                        .border_color(rgb(theme.line))
+                        .bg(rgb(theme.card))
                         .flex()
                         .flex_col()
                         .items_center()
@@ -1520,18 +1649,18 @@ impl Desk {
                             div()
                                 .size(px(40.))
                                 .rounded_full()
-                                .bg(rgb(0xefece4))
+                                .bg(rgb(theme.surface_muted))
                                 .flex()
                                 .items_center()
                                 .justify_center()
-                                .child(icon!("search", 18., MUTED)),
+                                .child(icon!("search", 18., theme.muted)),
                         )
                         .child(
                             div()
                                 .mt(px(4.))
                                 .text_size(px(17.))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(INK))
+                                .text_color(rgb(theme.ink_heading))
                                 .child(headline),
                         )
                         .child(
@@ -1539,12 +1668,12 @@ impl Desk {
                                 .text_center()
                                 .text_size(px(13.))
                                 .line_height(px(20.))
-                                .text_color(rgb(MUTED))
+                                .text_color(rgb(theme.muted))
                                 .child(detail),
                         )
                         .when(self.page != Page::Search, |panel| {
                             panel.child(
-                                primary_button("empty-lookup")
+                                primary_button("empty-lookup", theme)
                                     .mt(px(8.))
                                     .child("Find a word")
                                     .on_click(cx.listener(|desk, _, window, cx| {
@@ -1574,8 +1703,8 @@ impl Desk {
                             .justify_between()
                             .gap_2()
                             .border_b_1()
-                            .border_color(rgb(LINE))
-                            .bg(rgb(0xf4f1ea))
+                            .border_color(rgb(theme.line))
+                            .bg(rgb(theme.panel))
                             .child(
                                 div()
                                     .flex()
@@ -1589,24 +1718,39 @@ impl Desk {
                                         },
                                         if colorful {
                                             if self.due_only {
-                                                PillStyle::new(0xf5e8da, 0xe3cbb6, 0x94522f)
+                                                PillStyle::new(
+                                                    theme.terracotta_bg,
+                                                    theme.terracotta_border,
+                                                    theme.terracotta_fg,
+                                                )
                                             } else {
-                                                PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42)
+                                                PillStyle::new(
+                                                    theme.sage_bg,
+                                                    theme.sage_border,
+                                                    theme.sage_fg,
+                                                )
                                             }
                                         } else {
-                                            PillStyle::MONO
+                                            PillStyle::mono(dark)
                                         },
                                     ))
-                                    .child(div().text_size(px(12.5)).text_color(rgb(MUTED)).child(
-                                        if self.due_only {
-                                            format!("{} remaining", self.hits.len())
-                                        } else {
-                                            format!("{} of {}", self.cursor + 1, self.hits.len())
-                                        },
-                                    )),
+                                    .child(
+                                        div()
+                                            .text_size(px(12.5))
+                                            .text_color(rgb(theme.muted))
+                                            .child(if self.due_only {
+                                                format!("{} remaining", self.hits.len())
+                                            } else {
+                                                format!(
+                                                    "{} of {}",
+                                                    self.cursor + 1,
+                                                    self.hits.len()
+                                                )
+                                            }),
+                                    ),
                             )
                             .child(
-                                button("switch-practice")
+                                button("switch-practice", theme)
                                     .h(px(26.))
                                     .child(if self.due_only {
                                         "Practice all"
@@ -1622,10 +1766,24 @@ impl Desk {
                 },
             )
             .when(!self.suggestions.is_empty(), |pane| {
-                let (bg, border, chip_bg, chip_border, chip_fg) = if colorful {
-                    (0xf1f5f1, 0xd8e2d7, 0xfcfbf8, 0xc5d5c4, 0x3b5941)
+                let (bg, border, chip_bg, chip_border, chip_fg, chip_hover) = if colorful {
+                    (
+                        theme.suggestion_bg,
+                        theme.suggestion_border,
+                        theme.suggestion_chip_bg,
+                        theme.suggestion_chip_border,
+                        theme.suggestion_chip_fg,
+                        theme.suggestion_chip_hover,
+                    )
                 } else {
-                    (0xf4f1ea, LINE, 0xfcfbf8, 0xd8d4ca, ACTION_INK)
+                    (
+                        theme.panel,
+                        theme.line,
+                        theme.card,
+                        theme.line_strong,
+                        theme.ink_secondary,
+                        theme.track,
+                    )
                 };
                 let mut row = div()
                     .px(px(28.))
@@ -1642,11 +1800,11 @@ impl Desk {
                     row = row
                         .child(
                             div()
-                                .text_color(rgb(0x454944))
+                                .text_color(rgb(theme.ink_secondary))
                                 .child(format!("Showing results for “{}”", self.suggestions[0])),
                         )
                         .child(
-                            button("literal-spelling")
+                            button("literal-spelling", theme)
                                 .h(px(25.))
                                 .child("Search as typed")
                                 .on_click(cx.listener(|desk, _, _, cx| {
@@ -1658,7 +1816,7 @@ impl Desk {
                                 })),
                         );
                 } else {
-                    row = row.child(div().text_color(rgb(MUTED)).child("Did you mean:"));
+                    row = row.child(div().text_color(rgb(theme.muted)).child("Did you mean:"));
                     for (index, word) in self.suggestions.iter().enumerate() {
                         let query = word.to_string();
                         row = row.child(
@@ -1674,7 +1832,7 @@ impl Desk {
                                 .bg(rgb(chip_bg))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(rgb(chip_fg))
-                                .hover(|s| s.bg(rgb(0xe6efe5)))
+                                .hover(move |s| s.bg(rgb(chip_hover)))
                                 .child(word.clone())
                                 .on_click(cx.listener(move |desk, _, window, cx| {
                                     desk.open_request(
@@ -1693,15 +1851,16 @@ impl Desk {
                 pane.children(
                     self.hits
                         .get(self.cursor)
-                        .map(|&id| self.review_controls(id, cx)),
+                        .map(|&id| self.review_controls(id, theme, cx)),
                 )
             })
     }
 
-    fn settings_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn settings_view(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let state = cx.global::<desktop::Desktop>();
         let prefs = &self.library.prefs;
         let colorful = prefs.colorful_content;
+        let dark = theme.dark;
         let surface = if cfg!(target_os = "macos") {
             "menu bar"
         } else {
@@ -1730,17 +1889,21 @@ impl Desk {
                 .items_center()
                 .rounded_full()
                 .bg(rgb(if on {
-                    if colorful { 0x526f56 } else { 0x4b4e4a }
+                    if colorful {
+                        theme.switch_on
+                    } else {
+                        theme.switch_on_mono
+                    }
                 } else {
-                    0xd1ccc0
+                    theme.switch_off
                 }))
                 .when(on, |switch| switch.justify_end())
                 .child(
                     div()
                         .size(px(16.))
                         .rounded_full()
-                        .bg(rgb(0xfcfbf8))
-                        .shadow_xs(),
+                        .bg(rgb(theme.switch_knob))
+                        .when(!dark, |k| k.shadow_xs()),
                 )
         };
 
@@ -1749,7 +1912,7 @@ impl Desk {
                 div()
                     .text_size(px(11.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme.muted))
                     .child(title),
             )
         };
@@ -1759,12 +1922,14 @@ impl Desk {
         } else {
             "Ctrl+"
         };
+        let hover_status = hover::status(cx);
         let shortcuts = [
             (format!("{mod_key}K"), "Search dictionary"),
             (format!("{mod_key}1–5"), "Switch sidebar view"),
             (format!("{mod_key}[ / ]"), "Back / Forward"),
             (format!("{mod_key}S"), "Save or unsave word"),
             (format!("{mod_key}Shift+L"), "Look up clipboard"),
+            (format!("{mod_key}Shift+H"), "Toggle hover-to-lookup"),
             (format!("{mod_key},"), "Open Settings"),
         ];
         let mut shortcut_grid = div().flex().flex_wrap().gap(px(10.));
@@ -1777,28 +1942,150 @@ impl Desk {
                     .justify_between()
                     .gap_2()
                     .py(px(3.))
-                    .child(div().text_size(px(12.5)).text_color(rgb(INK)).child(desc))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(rgb(theme.ink))
+                            .child(desc),
+                    )
                     .child(
                         div()
                             .px(px(7.))
                             .py(px(2.))
                             .rounded(px(5.))
-                            .bg(rgb(0xfcfbf8))
+                            .bg(rgb(theme.card))
                             .border_1()
-                            .border_color(rgb(0xdad6cc))
+                            .border_color(rgb(theme.line_strong))
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(0x52514b))
+                            .text_color(rgb(theme.ink_secondary))
                             .child(keys),
                     ),
             );
         }
 
+        let mut theme_bar = div()
+            .flex()
+            .p(px(2.))
+            .rounded(px(8.))
+            .bg(rgb(theme.track))
+            .gap(px(2.));
+        for (option, id) in [
+            (ThemeMode::System, "theme-system"),
+            (ThemeMode::Light, "theme-light"),
+            (ThemeMode::Dark, "theme-dark"),
+        ] {
+            let active = prefs.theme == option;
+            theme_bar = theme_bar.child(
+                div()
+                    .id(id)
+                    .px(px(10.))
+                    .h(px(24.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .text_size(px(12.))
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .text_color(rgb(if active { theme.ink } else { theme.muted }))
+                    .when(active, |tab| {
+                        tab.bg(rgb(theme.track_active))
+                            .border_1()
+                            .border_color(rgb(theme.track_active_border))
+                            .when(!dark, |t| t.shadow_xs())
+                    })
+                    .on_click(cx.listener(move |desk, _, _, cx| {
+                        desk.library.prefs.theme = option;
+                        desk.persist();
+                        hover::sync_prefs(&desk.library.prefs, cx);
+                        cx.notify();
+                    }))
+                    .child(option.label()),
+            );
+        }
+
+        let mut trigger_bar = div()
+            .flex()
+            .p(px(2.))
+            .rounded(px(8.))
+            .bg(rgb(theme.track))
+            .gap(px(2.));
+        for (option, id) in [
+            (HoverTrigger::Auto, "hover-trigger-auto"),
+            (HoverTrigger::Ctrl, "hover-trigger-ctrl"),
+            (HoverTrigger::Alt, "hover-trigger-alt"),
+            (HoverTrigger::Shift, "hover-trigger-shift"),
+        ] {
+            let active = prefs.hover_trigger == option;
+            trigger_bar = trigger_bar.child(
+                div()
+                    .id(id)
+                    .px(px(9.))
+                    .h(px(24.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.5))
+                    .font_weight(if active {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .text_color(rgb(if active { theme.ink } else { theme.muted }))
+                    .when(active, |tab| {
+                        tab.bg(rgb(theme.track_active))
+                            .border_1()
+                            .border_color(rgb(theme.track_active_border))
+                            .when(!dark, |t| t.shadow_xs())
+                    })
+                    .on_click(cx.listener(move |desk, _, _, cx| {
+                        desk.library.prefs.hover_trigger = option;
+                        desk.persist();
+                        hover::sync_prefs(&desk.library.prefs, cx);
+                        cx.notify();
+                    }))
+                    .child(option.label()),
+            );
+        }
+
+        let (hover_badge_label, hover_badge_style, hover_dot_color) = if !hover_status.supported {
+            ("Unavailable", PillStyle::mono(dark), theme.dim)
+        } else if !prefs.hover_lookup {
+            ("Off", PillStyle::mono(dark), theme.dim)
+        } else if hover_status.needs_permission {
+            (
+                "Permission needed",
+                PillStyle::new(theme.danger_bg, theme.danger_border, theme.danger_fg),
+                theme.note_accent,
+            )
+        } else if hover_status.ready {
+            (
+                "Active",
+                PillStyle::new(theme.sage_bg, theme.sage_border, theme.sage_fg),
+                theme.brand_dot,
+            )
+        } else {
+            (
+                "Waiting",
+                PillStyle::new(
+                    theme.terracotta_bg,
+                    theme.terracotta_border,
+                    theme.terracotta_fg,
+                ),
+                theme.star_active,
+            )
+        };
+
         let mut scale_bar = div()
             .flex()
             .p(px(2.))
             .rounded(px(8.))
-            .bg(rgb(0xebe7dd))
+            .bg(rgb(theme.track))
             .gap(px(2.));
         for (option, id, label) in [
             (TextScale::Compact, "scale-compact", "Compact"),
@@ -1821,11 +2108,17 @@ impl Desk {
                     } else {
                         FontWeight::MEDIUM
                     })
-                    .text_color(rgb(if active { INK } else { MUTED }))
-                    .when(active, |tab| tab.bg(rgb(0xfcfbf8)).shadow_xs())
+                    .text_color(rgb(if active { theme.ink } else { theme.muted }))
+                    .when(active, |tab| {
+                        tab.bg(rgb(theme.track_active))
+                            .border_1()
+                            .border_color(rgb(theme.track_active_border))
+                            .when(!dark, |t| t.shadow_xs())
+                    })
                     .on_click(cx.listener(move |desk, _, _, cx| {
                         desk.library.prefs.text_scale = option;
                         desk.persist();
+                        hover::sync_prefs(&desk.library.prefs, cx);
                         cx.notify();
                     }))
                     .child(label),
@@ -1846,28 +2139,225 @@ impl Desk {
                             .text_size(px(22.))
                             .font_family(heading_font())
                             .font_weight(FontWeight::BOLD)
-                            .text_color(rgb(INK))
+                            .text_color(rgb(theme.ink_heading))
                             .child("Settings"),
                     )
                     .child(
                         div()
                             .mt(px(3.))
                             .text_size(px(12.5))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme.muted))
                             .child(
-                                "Customize dictionary reading colors, text size, and desktop behavior.",
+                                "Customize appearance, hover lookup, reading colors, and desktop behavior.",
                             ),
                     ),
             )
             .child(
-                section_card("READING & CONTENT").child(
+                section_card("HOVER-TO-LOOKUP").child(
                     div()
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(rgb(LINE))
-                        .bg(rgb(0xf4f1ea))
+                        .border_color(rgb(theme.line))
+                        .bg(rgb(theme.panel))
                         .flex()
                         .flex_col()
+                        .child(
+                            div()
+                                .id("toggle-hover-lookup")
+                                .role(Role::Switch)
+                                .aria_label("Hover-to-lookup")
+                                .aria_toggled((prefs.hover_lookup && hover_status.supported).into())
+                                .when(hover_status.supported, |row| row.cursor_pointer())
+                                .px(px(15.))
+                                .py(px(10.))
+                                .border_b_1()
+                                .border_color(rgb(theme.line_soft))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(14.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_wrap()
+                                                .items_center()
+                                                .gap(px(7.))
+                                                .child(
+                                                    div()
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_size(px(13.5))
+                                                        .child("Hover-to-lookup"),
+                                                )
+                                                .child(badge_pill(
+                                                    hover_badge_label,
+                                                    hover_badge_style,
+                                                )),
+                                        )
+                                        .child(
+                                            div()
+                                                .mt(px(3.))
+                                                .text_size(px(12.))
+                                                .text_color(rgb(theme.muted))
+                                                .child("Show a floating definition card when pointing at English or Chinese words in other apps."),
+                                        ),
+                                )
+                                .child(switch_track(prefs.hover_lookup && hover_status.supported))
+                                .when(hover_status.supported, |row| {
+                                    row.on_click(cx.listener(|desk, _, _, cx| {
+                                        desk.library.prefs.hover_lookup =
+                                            !desk.library.prefs.hover_lookup;
+                                        desk.persist();
+                                        hover::sync_prefs(&desk.library.prefs, cx);
+                                        cx.notify();
+                                    }))
+                                }),
+                        )
+                        .child(
+                            div()
+                                .px(px(15.))
+                                .py(px(10.))
+                                .border_b_1()
+                                .border_color(rgb(theme.line_soft))
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(12.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(200.))
+                                        .child(
+                                            div()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_size(px(13.5))
+                                                .child("Trigger"),
+                                        )
+                                        .child(
+                                            div()
+                                                .mt(px(2.))
+                                                .text_size(px(12.))
+                                                .text_color(rgb(theme.muted))
+                                                .child(prefs.hover_trigger.summary()),
+                                        ),
+                                )
+                                .child(trigger_bar),
+                        )
+                        .child(
+                            div()
+                                .px(px(15.))
+                                .py(px(9.))
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(10.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w(px(220.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .size(px(7.))
+                                                .flex_none()
+                                                .rounded_full()
+                                                .bg(rgb(hover_dot_color)),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.))
+                                                .line_height(px(17.5))
+                                                .text_color(rgb(theme.muted))
+                                                .child(hover_status.summary.clone()),
+                                        ),
+                                )
+                                .when(hover_status.needs_permission, |row| {
+                                    row.child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(6.))
+                                            .child(
+                                                primary_button("grant-accessibility", theme)
+                                                    .h(px(26.))
+                                                    .child("Grant access…")
+                                                    .on_click(|_, _, cx| {
+                                                        hover::request_permission(cx);
+                                                    }),
+                                            )
+                                            .child(
+                                                button("refresh-accessibility", theme)
+                                                    .h(px(26.))
+                                                    .child("Refresh")
+                                                    .on_click(|_, _, cx| {
+                                                        hover::refresh_status(cx);
+                                                    }),
+                                            ),
+                                    )
+                                })
+                                .when(
+                                    hover_status.supported
+                                        && !hover_status.ready
+                                        && !hover_status.needs_permission,
+                                    |row| {
+                                        row.child(
+                                            button("recheck-hover-bus", theme)
+                                                .h(px(26.))
+                                                .child("Recheck")
+                                                .on_click(|_, _, cx| {
+                                                    hover::refresh_status(cx);
+                                                }),
+                                        )
+                                    },
+                                ),
+                        ),
+                ),
+            )
+            .child(
+                section_card("APPEARANCE & READING").child(
+                    div()
+                        .rounded(px(10.))
+                        .border_1()
+                        .border_color(rgb(theme.line))
+                        .bg(rgb(theme.panel))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .px(px(15.))
+                                .py(px(10.))
+                                .border_b_1()
+                                .border_color(rgb(theme.line_soft))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(14.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .child(
+                                            div()
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_size(px(13.5))
+                                                .child("Appearance"),
+                                        )
+                                        .child(
+                                            div()
+                                                .mt(px(2.))
+                                                .text_size(px(12.))
+                                                .text_color(rgb(theme.muted))
+                                                .child("Match your system theme, or keep warm parchment Light or Night Botanical Dark."),
+                                        ),
+                                )
+                                .child(theme_bar),
+                        )
                         .child(
                             div()
                                 .id("toggle-colorful")
@@ -1878,7 +2368,7 @@ impl Desk {
                                 .px(px(15.))
                                 .py(px(10.))
                                 .border_b_1()
-                                .border_color(rgb(0xe6e2d8))
+                                .border_color(rgb(theme.line_soft))
                                 .flex()
                                 .items_center()
                                 .justify_between()
@@ -1904,6 +2394,7 @@ impl Desk {
                                                     content::pos_style(
                                                         "n.",
                                                         prefs.colorful_content,
+                                                        dark,
                                                     ),
                                                 ))
                                                 .child(badge_pill(
@@ -1911,6 +2402,7 @@ impl Desk {
                                                     content::pos_style(
                                                         "vt.",
                                                         prefs.colorful_content,
+                                                        dark,
                                                     ),
                                                 ))
                                                 .child(badge_pill(
@@ -1918,6 +2410,7 @@ impl Desk {
                                                     content::pos_style(
                                                         "a.",
                                                         prefs.colorful_content,
+                                                        dark,
                                                     ),
                                                 ))
                                                 .child(badge_pill(
@@ -1925,6 +2418,7 @@ impl Desk {
                                                     content::domain_style(
                                                         "计",
                                                         prefs.colorful_content,
+                                                        dark,
                                                     ),
                                                 )),
                                         )
@@ -1932,8 +2426,8 @@ impl Desk {
                                             div()
                                                 .mt(px(3.))
                                                 .text_size(px(12.))
-                                                .text_color(rgb(MUTED))
-                                                .child("Color-code parts of speech, subject chips, register tags, and highlights. Imported MDict books always keep their own stylesheet colors."),
+                                                .text_color(rgb(theme.muted))
+                                                .child("Color-code parts of speech, subject chips, register tags, and highlights."),
                                         ),
                                 )
                                 .child(switch_track(prefs.colorful_content))
@@ -1941,6 +2435,7 @@ impl Desk {
                                     desk.library.prefs.colorful_content =
                                         !desk.library.prefs.colorful_content;
                                     desk.persist();
+                                    hover::sync_prefs(&desk.library.prefs, cx);
                                     cx.notify();
                                 })),
                         )
@@ -1954,7 +2449,7 @@ impl Desk {
                                 .px(px(15.))
                                 .py(px(10.))
                                 .border_b_1()
-                                .border_color(rgb(0xe6e2d8))
+                                .border_color(rgb(theme.line_soft))
                                 .flex()
                                 .items_center()
                                 .justify_between()
@@ -1980,12 +2475,13 @@ impl Desk {
                                                         .px(px(8.))
                                                         .py(px(2.))
                                                         .rounded(px(6.))
-                                                        .bg(rgb(0xfcfbf8))
+                                                        .bg(rgb(theme.card))
                                                         .border_1()
-                                                        .border_color(rgb(LINE))
+                                                        .border_color(rgb(theme.line))
                                                         .child(pinyin_row(
                                                             "ma1 ma2 ma3 ma4 ma5",
                                                             prefs.tone_colors,
+                                                            dark,
                                                             12.5,
                                                         )),
                                                 ),
@@ -1994,7 +2490,7 @@ impl Desk {
                                             div()
                                                 .mt(px(3.))
                                                 .text_size(px(12.))
-                                                .text_color(rgb(MUTED))
+                                                .text_color(rgb(theme.muted))
                                                 .child("Highlight Mandarin tones in pinyin readings and cross-references."),
                                         ),
                                 )
@@ -2003,6 +2499,7 @@ impl Desk {
                                     desk.library.prefs.tone_colors =
                                         !desk.library.prefs.tone_colors;
                                     desk.persist();
+                                    hover::sync_prefs(&desk.library.prefs, cx);
                                     cx.notify();
                                 })),
                         )
@@ -2027,7 +2524,7 @@ impl Desk {
                                             div()
                                                 .mt(px(2.))
                                                 .text_size(px(12.))
-                                                .text_color(rgb(MUTED))
+                                                .text_color(rgb(theme.muted))
                                                 .child("Adjust definition and article reading size."),
                                         ),
                                 )
@@ -2040,8 +2537,8 @@ impl Desk {
                     div()
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(rgb(LINE))
-                        .bg(rgb(0xf4f1ea))
+                        .border_color(rgb(theme.line))
+                        .bg(rgb(theme.panel))
                         .flex()
                         .flex_col()
                         .child(
@@ -2055,7 +2552,7 @@ impl Desk {
                                 .px(px(15.))
                                 .py(px(10.))
                                 .border_b_1()
-                                .border_color(rgb(0xe6e2d8))
+                                .border_color(rgb(theme.line_soft))
                                 .flex()
                                 .items_center()
                                 .justify_between()
@@ -2073,7 +2570,7 @@ impl Desk {
                                             div()
                                                 .mt(px(2.))
                                                 .text_size(px(12.))
-                                                .text_color(rgb(MUTED))
+                                                .text_color(rgb(theme.muted))
                                                 .child(startup),
                                         ),
                                 )
@@ -2087,9 +2584,9 @@ impl Desk {
                                 div()
                                     .px(px(15.))
                                     .py(px(8.))
-                                    .bg(rgb(0xf7e7e0))
+                                    .bg(rgb(theme.danger_bg))
                                     .text_size(px(12.))
-                                    .text_color(rgb(0x9c4938))
+                                    .text_color(rgb(theme.danger_fg))
                                     .child(format!("Login setting: {error}")),
                             )
                         })
@@ -2108,7 +2605,7 @@ impl Desk {
                                         .mt(px(2.))
                                         .text_size(px(12.))
                                         .line_height(px(18.))
-                                        .text_color(rgb(MUTED))
+                                        .text_color(rgb(theme.muted))
                                         .child(closing),
                                 ),
                         ),
@@ -2119,8 +2616,8 @@ impl Desk {
                     div()
                         .rounded(px(10.))
                         .border_1()
-                        .border_color(rgb(LINE))
-                        .bg(rgb(0xf4f1ea))
+                        .border_color(rgb(theme.line))
+                        .bg(rgb(theme.panel))
                         .px(px(15.))
                         .py(px(11.))
                         .child(shortcut_grid),
@@ -2132,24 +2629,17 @@ impl Desk {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .scrollbar_color(rgb(0xbcb7ac))
-            .bg(rgb(PAPER))
+            .scrollbar_color(rgb(theme.scrollbar))
+            .bg(rgb(theme.paper))
             .child(content)
     }
 }
 
 impl Render for Desk {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let radius = if cx.compositor_name() == "Wayland"
-            && window.background_appearance() == WindowBackgroundAppearance::Blurred
-            && matches!(window.window_decorations(), Decorations::Client { tiling } if !tiling.is_tiled())
-            && !window.is_maximized()
-            && !window.is_fullscreen()
-        {
-            px(10.)
-        } else {
-            px(0.)
-        };
+        let theme = Theme::resolve(self.library.prefs.theme, window.appearance());
+        window.set_appearance_override(Some(theme.window_appearance()));
+        let radius = px(0.);
         if cx.compositor_name() == "Wayland" {
             window.set_client_corner_radii(Corners::all(radius));
         }
@@ -2157,10 +2647,11 @@ impl Render for Desk {
             .size_full()
             .flex()
             .flex_col()
+            .bg(rgb(theme.paper))
             .when(cfg!(target_os = "linux"), |root| {
                 root.font_family("DejaVu Sans")
             })
-            .text_color(rgb(INK))
+            .text_color(rgb(theme.ink))
             .text_size(px(13.))
             .key_context(match self.page {
                 Page::Search | Page::Saved | Page::History => "Leafdict ResultList",
@@ -2232,6 +2723,12 @@ impl Render for Desk {
             .on_action(cx.listener(|desk, _: &LookupClipboard, window, cx| {
                 desk.open_request(quick_lookup::Request::Clipboard, window, cx)
             }))
+            .on_action(cx.listener(|desk, _: &ToggleHoverLookup, _, cx| {
+                desk.library.prefs.hover_lookup = !desk.library.prefs.hover_lookup;
+                desk.persist();
+                hover::sync_prefs(&desk.library.prefs, cx);
+                cx.notify();
+            }))
             .on_action(cx.listener(|desk, _: &Find, window, cx| {
                 desk.focus_search(window, cx);
             }))
@@ -2260,7 +2757,7 @@ impl Render for Desk {
                     desk.select(desk.cursor, cx)
                 }
             }))
-            .child(self.title_bar(window, cx, radius))
+            .child(self.title_bar(window, theme, cx, radius))
             .when_some(
                 self.search_problem
                     .map(str::to_owned)
@@ -2276,17 +2773,17 @@ impl Render for Desk {
                             .gap_2()
                             .items_center()
                             .border_b_1()
-                            .border_color(rgb(0xe7d4c3))
-                            .bg(rgb(0xfaf1e8))
+                            .border_color(rgb(theme.banner_border))
+                            .bg(rgb(theme.banner_bg))
                             .child(
                                 div()
                                     .flex_1()
                                     .text_size(px(12.))
-                                    .text_color(rgb(0x8a4b2b))
+                                    .text_color(rgb(theme.banner_fg))
                                     .child(message),
                             )
                             .child(
-                                button("dismiss-message")
+                                button("dismiss-message", theme)
                                     .h(px(24.))
                                     .child("Dismiss")
                                     .on_click(cx.listener(|desk, _, _, cx| {
@@ -2309,7 +2806,7 @@ impl Render for Desk {
                     .rounded_bl(radius)
                     .rounded_br(radius)
                     .overflow_hidden()
-                    .child(self.sidebar(window, cx))
+                    .child(self.sidebar(window, theme, cx))
                     .child(
                         div()
                             .id("pane-divider")
@@ -2317,8 +2814,8 @@ impl Render for Desk {
                             .h_full()
                             .flex_none()
                             .cursor(CursorStyle::ResizeColumn)
-                            .bg(rgb(LINE))
-                            .hover(|s| s.w(px(3.)).bg(rgb(0xc6c1b5)))
+                            .bg(rgb(theme.line))
+                            .hover(move |s| s.w(px(3.)).bg(rgb(theme.divider_hover)))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(|desk, event: &MouseDownEvent, _, cx| {
@@ -2337,16 +2834,16 @@ impl Render for Desk {
                             .flex_1()
                             .min_w_0()
                             .h_full()
-                            .bg(rgb(PAPER))
+                            .bg(rgb(theme.paper))
                             .when(self.page == Page::Settings, |pane| {
-                                pane.child(self.settings_view(cx))
+                                pane.child(self.settings_view(theme, cx))
                             })
                             .when(
                                 !matches!(self.page, Page::Dictionaries | Page::Settings),
-                                |pane| pane.child(self.reading_pane(cx)),
+                                |pane| pane.child(self.reading_pane(theme, cx)),
                             )
                             .when(self.page == Page::Dictionaries, |pane| {
-                                pane.child(self.catalog_view(cx))
+                                pane.child(self.catalog_view(theme, cx))
                             }),
                     ),
             )

@@ -6,6 +6,7 @@ use ksni::{
 
 struct Item {
     login: bool,
+    hover: bool,
     pixels: image::RgbaImage,
     send: Sender,
 }
@@ -52,6 +53,15 @@ impl ksni::Tray for Item {
         vec![
             item("Open Leafdict", Command::Open),
             CheckmarkItem {
+                label: HOVER.into(),
+                checked: self.hover,
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.send.unbounded_send(Command::ToggleHover);
+                }),
+                ..Default::default()
+            }
+            .into(),
+            CheckmarkItem {
                 label: LOGIN.into(),
                 checked: self.login,
                 activate: Box::new(|tray: &mut Self| {
@@ -69,10 +79,11 @@ impl ksni::Tray for Item {
 pub(super) struct Tray(ksni::blocking::Handle<Item>);
 
 impl Tray {
-    pub(super) fn install(login: bool, send: Sender, _: &App) -> anyhow::Result<Self> {
+    pub(super) fn install(login: bool, hover: bool, send: Sender, _: &App) -> anyhow::Result<Self> {
         Ok(Self(
             Item {
                 login,
+                hover,
                 pixels: icon()?,
                 send,
             }
@@ -80,9 +91,12 @@ impl Tray {
             .spawn()?,
         ))
     }
-    pub(super) fn sync(&self, login: bool, _: &App) -> anyhow::Result<()> {
+    pub(super) fn sync(&self, login: bool, hover: bool, _: &App) -> anyhow::Result<()> {
         self.0
-            .update(|item| item.login = login)
+            .update(|item| {
+                item.login = login;
+                item.hover = hover;
+            })
             .ok_or_else(|| anyhow::anyhow!("Tray disconnected"))
     }
 }

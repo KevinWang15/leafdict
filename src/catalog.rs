@@ -3,6 +3,7 @@ use crate::{
     content::PillStyle,
     desk_ui::{badge_pill, primary_button},
     lexicon::Source,
+    theme::Theme,
 };
 use std::collections::BTreeMap;
 
@@ -109,6 +110,7 @@ impl Desk {
             .collect();
         self.catalog.recount(&self.lex);
         self.catalog.pending_remove = None;
+        hover::invalidate_dictionary_cache(cx);
         self.navigate(self.page, cx);
     }
 
@@ -218,15 +220,16 @@ impl Desk {
         cx.notify();
     }
 
-    pub fn catalog_view(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn catalog_view(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let total = self.catalog.counts.len();
         let colorful = self.library.prefs.colorful_content;
+        let dark = theme.dark;
         let mut table = div()
             .rounded(px(10.))
             .overflow_hidden()
             .border_1()
-            .border_color(rgb(LINE))
-            .bg(rgb(0xfcfbf8))
+            .border_color(rgb(theme.line))
+            .bg(rgb(theme.card))
             .child(
                 div()
                     .h(px(34.))
@@ -234,12 +237,12 @@ impl Desk {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .bg(rgb(0xf4f1ea))
+                    .bg(rgb(theme.panel))
                     .border_b_1()
-                    .border_color(rgb(LINE))
+                    .border_color(rgb(theme.line))
                     .text_size(px(11.5))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(MUTED))
+                    .text_color(rgb(theme.muted))
                     .child(div().flex_1().child("Dictionary"))
                     .child(div().w(px(80.)).child("Format"))
                     .child(div().w(px(76.)).text_right().child("Entries"))
@@ -255,44 +258,26 @@ impl Desk {
         for (index, (name, count)) in rows.into_iter().enumerate() {
             let bundled = matches!(name.as_str(), "CC-CEDICT" | "ECDICT");
             let (kind, pill_style) = if bundled {
-                (
-                    "Built-in",
-                    if colorful {
-                        if name == "CC-CEDICT" {
-                            PillStyle::new(0xe4ede4, 0xc9dbc9, 0x3b5941)
-                        } else {
-                            PillStyle::new(0xe8ecf3, 0xd5dde8, 0x435269)
-                        }
-                    } else {
-                        PillStyle::MONO
-                    },
-                )
+                let src = if name == "CC-CEDICT" {
+                    Source::Cedict
+                } else {
+                    Source::Ecdict
+                };
+                ("Built-in", content::source_style(&src, colorful, dark))
             } else if mdict::is_book(name) {
                 (
                     "MDict",
-                    if colorful {
-                        PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
-                    } else {
-                        PillStyle::MONO
-                    },
+                    content::source_style(&Source::Imported(name.clone().into()), colorful, dark),
                 )
             } else if name.to_ascii_lowercase().ends_with(".ifo") {
                 (
                     "StarDict",
-                    if colorful {
-                        PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
-                    } else {
-                        PillStyle::MONO
-                    },
+                    content::source_style(&Source::Imported(name.clone().into()), colorful, dark),
                 )
             } else {
                 (
                     "TSV",
-                    if colorful {
-                        PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66)
-                    } else {
-                        PillStyle::MONO
-                    },
+                    content::source_style(&Source::Imported(name.clone().into()), colorful, dark),
                 )
             };
             let owned = name.clone();
@@ -305,8 +290,10 @@ impl Desk {
                     .flex()
                     .gap(px(12.))
                     .items_center()
-                    .when(!is_last, |row| row.border_b_1().border_color(rgb(0xedeae2)))
-                    .hover(|row| row.bg(rgb(0xf6f4ee)))
+                    .when(!is_last, |row| {
+                        row.border_b_1().border_color(rgb(theme.line_soft))
+                    })
+                    .hover(move |row| row.bg(rgb(theme.row_hover)))
                     .child(
                         div()
                             .flex_1()
@@ -314,7 +301,7 @@ impl Desk {
                             .truncate()
                             .text_size(px(13.5))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(INK))
+                            .text_color(rgb(theme.ink))
                             .child(name.clone()),
                     )
                     .child(
@@ -329,7 +316,7 @@ impl Desk {
                             .w(px(76.))
                             .text_right()
                             .text_size(px(13.))
-                            .text_color(rgb(0x55544e))
+                            .text_color(rgb(theme.ink_secondary))
                             .child(grouped(*count)),
                     )
                     .child(
@@ -345,8 +332,8 @@ impl Desk {
                                         .id(("cancel-remove", index))
                                         .cursor_pointer()
                                         .text_size(px(12.))
-                                        .text_color(rgb(MUTED))
-                                        .hover(|s| s.text_color(rgb(INK)))
+                                        .text_color(rgb(theme.muted))
+                                        .hover(move |s| s.text_color(rgb(theme.ink)))
                                         .child("Cancel")
                                         .on_click(cx.listener(|desk, _, _, cx| {
                                             desk.catalog.pending_remove = None;
@@ -368,8 +355,8 @@ impl Desk {
                                             btn.bg(rgb(0xa3483b)).text_color(rgb(0xfaf9f5))
                                         })
                                         .when(!confirming, |btn| {
-                                            btn.text_color(rgb(0x9b4b38))
-                                                .hover(|s| s.bg(rgb(0xf6e8e1)))
+                                            btn.text_color(rgb(theme.danger_fg))
+                                                .hover(move |s| s.bg(rgb(theme.danger_bg)))
                                         })
                                         .child(if confirming { "Confirm" } else { "Remove" })
                                         .on_click(cx.listener(move |desk, _, _, cx| {
@@ -391,8 +378,8 @@ impl Desk {
         div()
             .id("books-pane")
             .overflow_y_scroll()
-            .scrollbar_color(rgb(0xbcb7ac))
-            .bg(rgb(PAPER))
+            .scrollbar_color(rgb(theme.scrollbar))
+            .bg(rgb(theme.paper))
             .flex_1()
             .px(px(30.))
             .py(px(24.))
@@ -412,12 +399,12 @@ impl Desk {
                                     .text_size(px(22.))
                                     .font_family(heading_font())
                                     .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(INK))
+                                    .text_color(rgb(theme.ink_heading))
                                     .child("Dictionaries"),
                             )
                             .child(badge_pill(
                                 format!("{total} books · {} entries", grouped(self.lex.0.len())),
-                                PillStyle::MONO,
+                                PillStyle::mono(dark),
                             )),
                     )
                     .child(
@@ -425,7 +412,7 @@ impl Desk {
                             .mt(px(4.))
                             .mb(px(16.))
                             .text_size(px(13.))
-                            .text_color(rgb(MUTED))
+                            .text_color(rgb(theme.muted))
                             .child("All bundled and linked dictionaries are searchable offline."),
                     )
                     .child(table)
@@ -435,8 +422,8 @@ impl Desk {
                             .p(px(18.))
                             .rounded(px(10.))
                             .border_1()
-                            .border_color(rgb(LINE))
-                            .bg(rgb(0xf4f1ea))
+                            .border_color(rgb(theme.line))
+                            .bg(rgb(theme.panel))
                             .flex()
                             .flex_col()
                             .gap(px(10.))
@@ -451,7 +438,7 @@ impl Desk {
                                         div()
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_size(px(14.))
-                                            .text_color(rgb(INK))
+                                            .text_color(rgb(theme.ink))
                                             .child("Add a dictionary"),
                                     )
                                     .child(
@@ -461,27 +448,27 @@ impl Desk {
                                             .gap(px(5.))
                                             .child(badge_pill(
                                                 "MDX + MDD",
-                                                if colorful {
-                                                    PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
-                                                } else {
-                                                    PillStyle::MONO
-                                                },
+                                                content::source_style(
+                                                    &Source::Imported("sample.mdx".into()),
+                                                    colorful,
+                                                    dark,
+                                                ),
                                             ))
                                             .child(badge_pill(
                                                 "StarDict .ifo",
-                                                if colorful {
-                                                    PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
-                                                } else {
-                                                    PillStyle::MONO
-                                                },
+                                                content::source_style(
+                                                    &Source::Imported("sample.ifo".into()),
+                                                    colorful,
+                                                    dark,
+                                                ),
                                             ))
                                             .child(badge_pill(
                                                 "TSV",
-                                                if colorful {
-                                                    PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66)
-                                                } else {
-                                                    PillStyle::MONO
-                                                },
+                                                content::source_style(
+                                                    &Source::Imported("sample.tsv".into()),
+                                                    colorful,
+                                                    dark,
+                                                ),
                                             )),
                                     ),
                             )
@@ -489,7 +476,7 @@ impl Desk {
                                 div()
                                     .text_size(px(12.5))
                                     .line_height(px(19.))
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(theme.muted))
                                     .child("Browse for an MDX, StarDict (.ifo), or TSV file. MDX books stay linked in place with their companion MDD images, recordings, and CSS stylesheets."),
                             )
                             .child(
@@ -498,7 +485,7 @@ impl Desk {
                                     .flex()
                                     .items_center()
                                     .child(
-                                        primary_button("browse-book")
+                                        primary_button("browse-book", theme)
                                             .aria_label("Browse for a dictionary")
                                             .child("Browse…")
                                             .when(
@@ -517,11 +504,11 @@ impl Desk {
                             )
                             .when(!self.catalog.message.is_empty(), |card| {
                                 let (bg, border, fg) = if is_error {
-                                    (0xf7e7e0, 0xe3c3b6, 0x9c4938)
+                                    (theme.danger_bg, theme.danger_border, theme.danger_fg)
                                 } else if is_added {
-                                    (0xe4ede4, 0xc8dac8, 0x3b5c42)
+                                    (theme.sage_bg, theme.sage_border, theme.sage_fg)
                                 } else {
-                                    (0xefece4, 0xd8d4ca, 0x4b4a45)
+                                    (theme.surface_muted, theme.line_strong, theme.ink_secondary)
                                 };
                                 card.child(
                                     div()

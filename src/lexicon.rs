@@ -1,5 +1,6 @@
 use gpui::SharedString;
 use std::cell::OnceCell;
+use std::collections::HashMap;
 
 mod spelling;
 pub use spelling::Corrections;
@@ -182,7 +183,53 @@ fn fold_reading(value: &str) -> String {
         .collect()
 }
 
-pub struct Lexicon(pub Vec<Entry>, OnceCell<spelling::Index>);
+#[derive(Default)]
+struct ExactIndex {
+    headwords: HashMap<String, Vec<usize>>,
+    inflections: HashMap<String, Vec<usize>>,
+}
+
+impl ExactIndex {
+    fn build(entries: &[Entry]) -> Self {
+        let mut headwords: HashMap<String, Vec<usize>> = HashMap::with_capacity(entries.len());
+        let mut inflections: HashMap<String, Vec<usize>> = HashMap::new();
+        for (id, entry) in entries.iter().enumerate() {
+            headwords
+                .entry(entry.folded_word.clone())
+                .or_default()
+                .push(id);
+            if !entry.traditional.is_empty()
+                && entry.traditional.as_str() != entry.headword.as_str()
+            {
+                headwords
+                    .entry(entry.traditional.to_lowercase())
+                    .or_default()
+                    .push(id);
+            }
+            if !entry.exchange.is_empty() {
+                for (label, form) in entry.forms() {
+                    if label != "Base form" && !form.is_empty() {
+                        let key = form.to_lowercase();
+                        let list = inflections.entry(key).or_default();
+                        if !list.contains(&id) {
+                            list.push(id);
+                        }
+                    }
+                }
+            }
+        }
+        Self {
+            headwords,
+            inflections,
+        }
+    }
+}
+
+pub struct Lexicon(
+    pub Vec<Entry>,
+    OnceCell<spelling::Index>,
+    OnceCell<ExactIndex>,
+);
 
 impl Lexicon {
     pub fn corrections(&self, query: &str) -> Corrections {
@@ -191,6 +238,36 @@ impl Lexicon {
 
     pub fn invalidate_spelling(&mut self) {
         self.1.take();
+        self.2.take();
+    }
+
+    fn exact_index(&self) -> &ExactIndex {
+        self.2.get_or_init(|| ExactIndex::build(&self.0))
+    }
+
+    pub fn exact_matches(&self, query: &str) -> Vec<usize> {
+        let key = query.trim().to_lowercase();
+        if key.is_empty() {
+            return Vec::new();
+        }
+        let index = self.exact_index();
+        let mut out = index.headwords.get(&key).cloned().unwrap_or_default();
+        if out.is_empty()
+            && let Some(inflected) = index.inflections.get(&key)
+        {
+            out.extend(inflected.iter().copied());
+        }
+        out.sort_by_key(|&id| {
+            let entry = &self.0[id];
+            let source_order = match entry.source {
+                Source::Imported(_) => 0u8,
+                Source::Ecdict => 1,
+                Source::Cedict => 2,
+            };
+            (source_order, entry.rank, id)
+        });
+        out.dedup();
+        out
     }
     pub fn bundled() -> Self {
         let mut lex = Self::load(include_str!("../data/cedict.txt"));
@@ -241,6 +318,7 @@ impl Lexicon {
                     })
                 })
                 .collect(),
+            OnceCell::new(),
             OnceCell::new(),
         )
     }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::theme::Theme;
 
 #[derive(Clone, Copy)]
 pub(super) enum Material {
@@ -7,22 +8,9 @@ pub(super) enum Material {
 }
 
 impl Material {
-    fn color(self, appearance: WindowBackgroundAppearance, active: bool) -> Rgba {
-        let (r, g, b, alpha): (u8, u8, u8, u8) = match (self, appearance) {
-            (Self::Toolbar, WindowBackgroundAppearance::Blurred) => {
-                (244, 241, 236, if active { 176 } else { 198 })
-            }
-            (Self::Sidebar, WindowBackgroundAppearance::Blurred) => {
-                (243, 240, 234, if active { 182 } else { 202 })
-            }
-            (Self::Toolbar, _) => (243, 240, 234, 255),
-            (Self::Sidebar, _) => (243, 240, 234, 255),
-        };
-        rgba(u32::from_be_bytes([r, g, b, alpha]))
-    }
-
-    pub(super) fn fill(self, window: &Window) -> Rgba {
-        self.color(window.background_appearance(), window.is_window_active())
+    pub(super) fn fill(self, theme: Theme) -> Rgba {
+        let _ = self;
+        rgb(theme.chrome)
     }
 }
 
@@ -63,7 +51,13 @@ pub(super) fn drag_area(window: &Window, cx: &mut Context<Desk>) -> Div {
 }
 
 impl Desk {
-    pub(super) fn title_bar(&self, window: &Window, cx: &mut Context<Self>, radius: Pixels) -> Div {
+    pub(super) fn title_bar(
+        &self,
+        window: &Window,
+        theme: Theme,
+        cx: &mut Context<Self>,
+        radius: Pixels,
+    ) -> Div {
         let mac_lights = cfg!(target_os = "macos") && !window.is_fullscreen();
         let custom_controls = !window.is_fullscreen()
             && (cfg!(windows)
@@ -74,7 +68,7 @@ impl Desk {
             .flex_none()
             .rounded_tl(radius)
             .border_r_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(theme.line))
             .flex()
             .items_center()
             .gap(px(9.))
@@ -100,7 +94,7 @@ impl Desk {
                             .mt(px(-1.))
                             .size(px(6.))
                             .rounded_full()
-                            .bg(rgb(0x526e55)),
+                            .bg(rgb(theme.brand_dot)),
                     ),
             );
         let mut bar = div()
@@ -108,22 +102,22 @@ impl Desk {
             .flex_none()
             .flex()
             .items_center()
-            .bg(Material::Toolbar.fill(window))
+            .bg(Material::Toolbar.fill(theme))
             .rounded_tl(radius)
             .rounded_tr(radius)
             .border_b_1()
-            .border_color(rgb(LINE))
+            .border_color(rgb(theme.line))
             .text_color(rgb(if window.is_window_active() {
-                0x252926
+                theme.ink
             } else {
-                0x6e6c66
+                theme.inactive_title
             }))
             .child(brand)
-            .child(self.command_bar(window, cx));
+            .child(self.command_bar(window, theme, cx));
         if custom_controls {
             let caps = window.window_controls();
             let maximized = window.is_maximized();
-            bar = bar.child(div().w(px(1.)).h(px(18.)).bg(rgb(0xdcd8ce)));
+            bar = bar.child(div().w(px(1.)).h(px(18.)).bg(rgb(theme.line_strong)));
             for (area, label, bytes) in [
                 (
                     WindowControlArea::Min,
@@ -150,6 +144,8 @@ impl Desk {
                 {
                     continue;
                 }
+                let close_hover = theme.window_close_hover;
+                let btn_hover = theme.window_btn_hover_rgba;
                 bar = bar.child(
                     div()
                         .id(label)
@@ -168,16 +164,16 @@ impl Desk {
                         .window_control_area(area)
                         .hover(move |style| {
                             if area == WindowControlArea::Close {
-                                style.bg(rgb(0xb84a48))
+                                style.bg(rgb(close_hover))
                             } else {
-                                style.bg(rgba(0x00000010))
+                                style.bg(rgba(btn_hover))
                             }
                         })
                         .child(
                             svg()
                                 .static_data(label, bytes)
                                 .size(px(11.5))
-                                .text_color(rgb(0x52514c))
+                                .text_color(rgb(theme.window_btn_fg))
                                 .when(area == WindowControlArea::Close, |icon| {
                                     icon.group_hover(label, |style| style.text_color(rgb(0xffffff)))
                                 }),
@@ -186,6 +182,9 @@ impl Desk {
                             control.on_click(cx.listener(move |desk, _, window, cx| match area {
                                 WindowControlArea::Close => {
                                     desk.finish_note(cx);
+                                    if !desktop::available(cx) {
+                                        hover::dismiss(cx);
+                                    }
                                     window.remove_window();
                                 }
                                 WindowControlArea::Min => window.minimize_window(),
@@ -266,21 +265,20 @@ pub(super) fn resize_handles(window: &Window) -> Vec<Div> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Material, WindowBackgroundAppearance};
+    use super::Material;
+    use crate::theme::Theme;
 
     #[test]
-    fn matte_surfaces_are_warm_parchment_and_remain_translucent_when_inactive() {
+    fn chrome_surfaces_are_solid_in_both_light_and_dark_themes() {
         for material in [Material::Toolbar, Material::Sidebar] {
-            for active in [true, false] {
-                let glass = material.color(WindowBackgroundAppearance::Blurred, active);
-                let solid = material.color(WindowBackgroundAppearance::Opaque, active);
-                for color in [glass, solid] {
-                    assert!(color.r >= color.g && color.g >= color.b);
-                    assert!(color.r > 0.9 && color.b > 0.85);
-                }
-                assert!((0.65..0.85).contains(&glass.a));
-                assert_eq!(solid.a, 1.);
-            }
+            let light = material.fill(Theme::LIGHT);
+            assert!(light.r >= light.g && light.g >= light.b);
+            assert!(light.r > 0.9 && light.b > 0.85);
+            assert_eq!(light.a, 1.);
+
+            let dark = material.fill(Theme::DARK);
+            assert!(dark.r < 0.16 && dark.g < 0.16 && dark.b < 0.16);
+            assert_eq!(dark.a, 1.);
         }
     }
 }

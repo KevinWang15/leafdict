@@ -22,9 +22,7 @@ Search lives in the window title bar. Drag the Leafdict name or the empty space 
 
 With a system tray (menu bar on macOS), login starts quietly: choose **Open Leafdict** to look up a word. Closing the window keeps the tray icon; **Quit Leafdict** exits completely. On Linux desktops without a StatusNotifier host, login opens the window and closing it exits. Launching Leafdict normally always opens the dictionary, even when it is already running in the tray.
 
-The warm parchment title bar and sidebar use GPUI’s native blurred backdrop (an AppKit visual-effect view on macOS and a Windows compositor backdrop on Windows), with translucent fills even when the window loses focus. On a supported desktop, a window behind Leafdict should show through these two regions as soft shapes, not legible text. The warm ivory reading pane and search field stay opaque; imported dictionaries keep their original colors. System transparency settings and compositor support affect the result. Wayland without blur still shows translucency; [X11 uses a solid matte finish](docs/lookup.png). Set `LEAFDICT_OPAQUE=1` before launch to force solid surfaces.
-
-To check the effect on macOS or Windows, open the [backdrop test card](docs/backdrop-check.svg) in a browser at 100% zoom behind Leafdict. Move the sidebar from the dark half to the light half: its brightness should change, but the fine stripes should blend together. If the stripes remain sharp, transparency is working without blur. The article should not change at all. Repeat with the browser focused to check the inactive window.
+Leafdict uses crisp solid surfaces on all platforms — warm parchment and ivory paper in **Light** mode, and **Night Botanical** obsidian charcoal in **Dark** mode — so dark windows or wallpapers behind the app never bleed through. By default it follows your OS appearance (**System**); switch between **System**, **Light**, and **Dark** anytime in **Settings**.
 
 For Linux desktop-menu integration, place `leafdict` on your desktop session’s `PATH` and copy the contents of the package’s `share/` directory into `~/.local/share/`. The launcher and scalable icon use the same application ID as the native window.
 
@@ -64,6 +62,11 @@ History (last 100 distinct lookups), the word book, notes, and familiarity ratin
 **Backups:** Quit Leafdict and back up its local `Leafdict` data folder plus the original files of any linked MDX books. On Linux the data folder is normally `~/.local/share/Leafdict`; on macOS `~/Library/Application Support/Leafdict`; on Windows `%LOCALAPPDATA%\Leafdict`. If the original files have moved after a restore, choose the MDX again. No cloud account is involved.
 
 To share just vocabulary, choose **Word book → Copy word book as TSV**. Paste into a UTF-8 `.tsv` file or a spreadsheet. This exports the available entries and definitions, without private notes or review history.
+
+**Hover-to-lookup (mouse-over dictionary):** Point at an English or Chinese word in another app to open a floating, non-activating definition card with pronunciation, one-click Word book saving, multi-dictionary switching, and **Open in Leafdict**. Configure it in **Settings** (`Auto dwell`, `Hold Ctrl`, `Hold Alt` / `Option`, or `Hold Shift`), toggle it from the system tray / menu bar, or press **Ctrl+Shift+H** (**⌘⇧H** on macOS). Works even when the main window is closed in the tray.
+- **macOS:** uses the Accessibility API (`AXUIElement`, `AXRangeForPosition`, and `AXTextMarkerForPosition` for browsers/Electron); grant Accessibility permission from **Settings → Grant access…**.
+- **Windows:** uses Microsoft UI Automation (`IUIAutomation::ElementFromPoint` and `TextPattern::RangeFromPoint`).
+- **Linux:** uses X11 + AT-SPI2 (`org.a11y.Bus` `Text::GetOffsetAtPoint` / `GetText`) on X11 sessions. Wayland isolates global pointer inspection for security; use `leafdict --clipboard` or a desktop shortcut there.
 
 **Quick lookup from another app:** Copy a word and run `leafdict --clipboard`, or pass selected text directly as `leafdict --lookup "by the way"`. A second launch forwards the request to the existing native window. Bind the clipboard command (with an absolute executable path) to a desktop shortcut, or pass selection text from a macOS Quick Action. Inside Leafdict use **Ctrl+Shift+L** (**⌘⇧L** on macOS). The clipboard is read only on request; Leafdict never watches it or records clipboard history.
 

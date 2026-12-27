@@ -27,6 +27,25 @@ pub fn now() -> u64 {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::System => "System",
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum TextScale {
     Compact,
     #[default]
@@ -56,26 +75,77 @@ impl TextScale {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HoverTrigger {
+    #[default]
+    Auto,
+    Ctrl,
+    Alt,
+    Shift,
+}
+
+impl HoverTrigger {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Auto dwell",
+            Self::Ctrl => "Hold Ctrl",
+            Self::Alt => {
+                if cfg!(target_os = "macos") {
+                    "Hold Option"
+                } else {
+                    "Hold Alt"
+                }
+            }
+            Self::Shift => "Hold Shift",
+        }
+    }
+
+    pub fn summary(self) -> &'static str {
+        match self {
+            Self::Auto => "Pause the pointer over a word for ~380 ms to preview its meaning.",
+            Self::Ctrl => "Hold Ctrl while pointing at a word in another app.",
+            Self::Alt => {
+                if cfg!(target_os = "macos") {
+                    "Hold Option (⌥) while pointing at a word in another app."
+                } else {
+                    "Hold Alt while pointing at a word in another app."
+                }
+            }
+            Self::Shift => "Hold Shift while pointing at a word in another app.",
+        }
+    }
+}
+
 fn default_true() -> bool {
     true
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ReadingPrefs {
+    #[serde(default)]
+    pub theme: ThemeMode,
     #[serde(default = "default_true")]
     pub colorful_content: bool,
     #[serde(default = "default_true")]
     pub tone_colors: bool,
     #[serde(default)]
     pub text_scale: TextScale,
+    #[serde(default = "default_true")]
+    pub hover_lookup: bool,
+    #[serde(default)]
+    pub hover_trigger: HoverTrigger,
 }
 
 impl Default for ReadingPrefs {
     fn default() -> Self {
         Self {
+            theme: ThemeMode::System,
             colorful_content: true,
             tone_colors: true,
             text_scale: TextScale::Standard,
+            hover_lookup: true,
+            hover_trigger: HoverTrigger::Auto,
         }
     }
 }
@@ -236,16 +306,25 @@ mod tests {
         assert_eq!(library.rating("茶"), 5);
         library.set_rating("茶", 0);
         assert!(library.marks.is_empty());
+        assert_eq!(library.prefs.theme, ThemeMode::System);
         assert!(library.prefs.colorful_content);
         assert!(library.prefs.tone_colors);
         assert_eq!(library.prefs.text_scale, TextScale::Standard);
+        assert!(library.prefs.hover_lookup);
+        assert_eq!(library.prefs.hover_trigger, HoverTrigger::Auto);
+        library.prefs.theme = ThemeMode::Dark;
         library.prefs.colorful_content = false;
         library.prefs.text_scale = TextScale::Large;
+        library.prefs.hover_lookup = false;
+        library.prefs.hover_trigger = HoverTrigger::Alt;
         library.write(&path).unwrap();
         let reloaded = Library::load(&path).unwrap();
+        assert_eq!(reloaded.prefs.theme, ThemeMode::Dark);
         assert!(!reloaded.prefs.colorful_content);
         assert!(reloaded.prefs.tone_colors);
         assert_eq!(reloaded.prefs.text_scale, TextScale::Large);
+        assert!(!reloaded.prefs.hover_lookup);
+        assert_eq!(reloaded.prefs.hover_trigger, HoverTrigger::Alt);
     }
 
     #[test]

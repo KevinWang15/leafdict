@@ -15,12 +15,14 @@ mod windows;
 use windows as platform;
 
 const LOGIN: &str = "Launch at login";
+const HOVER: &str = "Hover-to-lookup";
 const APP: &str = "Leafdict";
 
 #[derive(Clone, Copy)]
 enum Command {
     Open,
     Toggle,
+    ToggleHover,
     Quit,
     #[cfg(target_os = "linux")]
     Host(bool),
@@ -32,6 +34,7 @@ pub struct Desktop {
     tray: Option<platform::Tray>,
     online: bool,
     pub login: bool,
+    pub hover: bool,
     pub error: Option<String>,
 }
 impl Global for Desktop {}
@@ -44,11 +47,11 @@ fn registration() -> AutostartOptions {
     AutostartOptions::new(APP).args(["--background"])
 }
 
-pub fn install(cx: &mut App) {
+pub fn install(hover: bool, cx: &mut App) {
     let (send, mut events) = mpsc::unbounded();
     let state = cx.is_launch_at_login(APP);
     let login = state.as_ref().copied().unwrap_or(false);
-    let tray = platform::Tray::install(login, send, cx)
+    let tray = platform::Tray::install(login, hover, send, cx)
         .map_err(|err| eprintln!("Tray unavailable: {err}"))
         .ok();
     let online = tray.is_some();
@@ -56,6 +59,7 @@ pub fn install(cx: &mut App) {
         tray,
         online,
         login,
+        hover,
         error: state.err().map(|err| err.to_string()),
     });
     set_close_behavior(online, cx);
@@ -64,6 +68,9 @@ pub fn install(cx: &mut App) {
             cx.update(|cx| match command {
                 Command::Open => super::show_request(super::quick_lookup::Request::Show, cx),
                 Command::Quit => super::quit_app(cx),
+                Command::ToggleHover => {
+                    super::hover::toggle_enabled(cx);
+                }
                 Command::Toggle => {
                     if !toggle(cx) {
                         super::show_request(super::quick_lookup::Request::Show, cx);
@@ -114,9 +121,10 @@ pub fn toggle(cx: &mut App) -> bool {
     let state = cx.is_launch_at_login(APP);
     let mut error = change.err().map(|err| err.to_string());
     if let Ok(enabled) = state {
+        let hover = cx.global::<Desktop>().hover;
         cx.global_mut::<Desktop>().login = enabled;
         if let Some(tray) = &cx.global::<Desktop>().tray
-            && let Err(err) = tray.sync(enabled, cx)
+            && let Err(err) = tray.sync(enabled, hover, cx)
         {
             error.get_or_insert_with(|| err.to_string());
         }
@@ -127,6 +135,17 @@ pub fn toggle(cx: &mut App) -> bool {
     cx.global_mut::<Desktop>().error = error;
     cx.refresh_windows();
     ok
+}
+
+pub fn sync_hover(enabled: bool, cx: &mut App) {
+    if !cx.has_global::<Desktop>() {
+        return;
+    }
+    let login = cx.global::<Desktop>().login;
+    cx.global_mut::<Desktop>().hover = enabled;
+    if let Some(tray) = &cx.global::<Desktop>().tray {
+        let _ = tray.sync(login, enabled, cx);
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

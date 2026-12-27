@@ -14,6 +14,7 @@ mod article;
 mod catalog;
 mod content;
 mod desktop;
+mod hover;
 mod import;
 mod lexicon;
 mod library;
@@ -21,6 +22,7 @@ mod mdict;
 mod query_field;
 mod quick_lookup;
 mod speech;
+mod theme;
 use gpui::{prelude::*, *};
 use lexicon::Lexicon;
 use library::Library;
@@ -38,6 +40,7 @@ actions!(
         GradeAgain,
         GradeRemembered,
         LookupClipboard,
+        ToggleHoverLookup,
         ShowDictionary,
         ShowWordBook,
         ShowFlashcards,
@@ -50,10 +53,6 @@ actions!(
         ToggleSave
     ]
 );
-const INK: u32 = 0x1f2421;
-const MUTED: u32 = 0x6f6d66;
-const LINE: u32 = 0xe3dfd6;
-const PAPER: u32 = 0xfaf9f5;
 
 fn grouped(value: usize) -> String {
     let digits = value.to_string();
@@ -68,7 +67,7 @@ fn grouped(value: usize) -> String {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Page {
+pub(crate) enum Page {
     Search,
     Saved,
     History,
@@ -93,7 +92,7 @@ struct Desk {
     catalog: catalog::Catalog,
     note_editor: Option<(usize, Entity<QueryField>)>,
     focus: FocusHandle,
-    page: Page,
+    pub(crate) page: Page,
     last_lookup: Option<SharedString>,
     nav_back: Vec<NavSnapshot>,
     nav_forward: Vec<NavSnapshot>,
@@ -101,7 +100,7 @@ struct Desk {
     suggestions: Vec<SharedString>,
     correction_preview: bool,
     cursor: usize,
-    library: Library,
+    pub(crate) library: Library,
     path: Option<PathBuf>,
     warning: Option<String>,
     revealed: bool,
@@ -120,6 +119,8 @@ struct Desk {
 impl Desk {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |_, _, cx| cx.notify())
+            .detach();
+        cx.observe_window_appearance(window, |_, _, cx| cx.notify())
             .detach();
         cx.background_executor()
             .spawn(async {
@@ -191,6 +192,7 @@ impl Desk {
             expanded: [true; 3],
         };
         desk.navigate(Page::Search, cx);
+        hover::sync_prefs(&desk.library.prefs, cx);
         desk
     }
 
@@ -276,7 +278,7 @@ impl Desk {
             .count()
     }
 
-    fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+    pub(crate) fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
         self.due_refresh = None;
         self.notice = None;
         self.search_problem = None;
@@ -354,7 +356,7 @@ impl Desk {
             .min()
     }
 
-    fn persist(&mut self) {
+    pub(crate) fn persist(&mut self) {
         if let Some(path) = &self.path {
             self.warning = self
                 .library
@@ -540,6 +542,7 @@ fn main() {
             KeyBinding::new("alt-left", GoBack, Some("Leafdict && !QueryField")),
             KeyBinding::new("alt-right", GoForward, Some("Leafdict && !QueryField")),
             KeyBinding::new(secondary!("shift-l"), LookupClipboard, Some("Leafdict")),
+            KeyBinding::new(secondary!("shift-h"), ToggleHoverLookup, Some("Leafdict")),
             KeyBinding::new("up", Previous, Some("ResultList && !NoteEditor")),
             KeyBinding::new("down", Next, Some("ResultList && !NoteEditor")),
             KeyBinding::new("1", GradeAgain, Some("GradeCard && !QueryField")),
@@ -563,6 +566,7 @@ fn main() {
             Menu::new("Lookup").items([
                 MenuItem::action("Find Word…", Find),
                 MenuItem::action("Look Up Copied Text", LookupClipboard),
+                MenuItem::action("Toggle Hover-to-Lookup", ToggleHoverLookup),
                 MenuItem::separator(),
                 MenuItem::action("Back", GoBack),
                 MenuItem::action("Forward", GoForward),
@@ -575,7 +579,9 @@ fn main() {
                 MenuItem::action("Dictionaries", ShowDictionaries),
             ]),
         ]);
-        desktop::install(cx);
+        let startup_prefs = hover::load_startup_prefs();
+        desktop::install(startup_prefs.hover_lookup, cx);
+        hover::install(startup_prefs, cx);
         if request != Request::Background || !desktop::available(cx) {
             show_request(
                 if request == Request::Background {
@@ -615,6 +621,7 @@ fn desk_window(cx: &App) -> Option<WindowHandle<Desk>> {
 }
 
 fn quit_app(cx: &mut App) {
+    hover::dismiss(cx);
     if let Some(handle) = desk_window(cx) {
         let _ = handle.update(cx, |desk, _, cx| desk.finish_note(cx));
     }
@@ -641,23 +648,20 @@ fn show_request(request: quick_lookup::Request, cx: &mut App) {
                 appears_transparent: true,
                 traffic_light_position: Some(point(px(14.), px(15.))),
             }),
-            window_background: if std::env::var_os("LEAFDICT_OPAQUE").is_none()
-                && (cfg!(any(target_os = "macos", windows)) || cx.compositor_name() == "Wayland")
-            {
-                WindowBackgroundAppearance::Blurred
-            } else {
-                WindowBackgroundAppearance::Opaque
-            },
+            window_background: WindowBackgroundAppearance::Opaque,
             window_decorations: Some(WindowDecorations::Client),
             window_corner_preference: WindowCornerPreference::Round,
-            backdrop_blur_radius: Some(px(22.)),
             ..Default::default()
         };
+        hover::on_main_window_opened(cx);
         cx.open_window(options, |window, cx| {
             let desk = cx.new(|cx| Desk::new(window, cx));
             let weak = desk.downgrade();
             window.on_window_should_close(cx, move |_, cx| {
                 let _ = weak.update(cx, |desk, cx| desk.finish_note(cx));
+                if !desktop::available(cx) {
+                    hover::dismiss(cx);
+                }
                 true
             });
             desk

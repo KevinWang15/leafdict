@@ -16,109 +16,202 @@ impl PillStyle {
         fg: 0x4f4e48,
     };
 
+    pub const MONO_DARK: Self = Self {
+        bg: 0x2b2f2a,
+        border: 0x3e433d,
+        fg: 0xc2c0b7,
+    };
+
+    pub const fn mono(dark: bool) -> Self {
+        if dark { Self::MONO_DARK } else { Self::MONO }
+    }
+
     pub const fn new(bg: u32, border: u32, fg: u32) -> Self {
         Self { bg, border, fg }
     }
 }
 
-pub fn tone_color(tone: u8, colorful: bool) -> u32 {
+pub fn tone_color(tone: u8, colorful: bool, dark: bool) -> u32 {
     if !colorful {
-        return 0x5c5b55;
+        return if dark { 0xb5b3aa } else { 0x5c5b55 };
     }
-    match tone {
-        1 => 0xb5483d, // 1st tone: warm vermilion
-        2 => 0x3a7351, // 2nd tone: botanical green
-        3 => 0x3b6294, // 3rd tone: slate cobalt
-        4 => 0x7b4f8c, // 4th tone: dusty plum
-        5 => 0x76746d, // neutral tone: warm stone
-        _ => 0x5c5b55,
+    if dark {
+        match tone {
+            1 => 0xe5867a, // 1st tone: warm coral-vermilion
+            2 => 0x80c496, // 2nd tone: luminous botanical sage
+            3 => 0x84b0e0, // 3rd tone: soft sky-cobalt
+            4 => 0xc79cd8, // 4th tone: dusty lavender-plum
+            5 => 0x9f9d94, // neutral tone: warm stone
+            _ => 0xb5b3aa,
+        }
+    } else {
+        match tone {
+            1 => 0xb5483d, // 1st tone: warm vermilion
+            2 => 0x3a7351, // 2nd tone: botanical green
+            3 => 0x3b6294, // 3rd tone: slate cobalt
+            4 => 0x7b4f8c, // 4th tone: dusty plum
+            5 => 0x76746d, // neutral tone: warm stone
+            _ => 0x5c5b55,
+        }
     }
 }
 
-pub fn pos_style(pos: &str, colorful: bool) -> PillStyle {
+pub fn pos_style(pos: &str, colorful: bool, dark: bool) -> PillStyle {
     if !colorful {
-        return PillStyle::MONO;
+        return PillStyle::mono(dark);
     }
-    match pos.to_ascii_lowercase().as_str() {
-        "n." | "pl." | "na." => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
-        "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
-        "a." | "adj." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
-        "adv." | "ad." => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
-        "prep." | "conj." | "art." => PillStyle::new(0xe4eeef, 0xc8dcde, 0x375f66),
-        _ => PillStyle::new(0xf4e8ec, 0xe3ccd4, 0x87455c),
+    if dark {
+        match pos.to_ascii_lowercase().as_str() {
+            "n." | "pl." | "na." => PillStyle::new(0x24303d, 0x354759, 0x9bc0e6),
+            "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0x233327, 0x344c3a, 0x96cca0),
+            "a." | "adj." => PillStyle::new(0x382b22, 0x523e30, 0xe5b088),
+            "adv." | "ad." => PillStyle::new(0x302838, 0x463952, 0xcaa8de),
+            "prep." | "conj." | "art." => PillStyle::new(0x213234, 0x314b4e, 0x8cccd1),
+            _ => PillStyle::new(0x38272d, 0x523942, 0xe09eb2),
+        }
+    } else {
+        match pos.to_ascii_lowercase().as_str() {
+            "n." | "pl." | "na." => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
+            "v." | "vt." | "vi." | "aux." | "vbl." => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
+            "a." | "adj." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
+            "adv." | "ad." => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
+            "prep." | "conj." | "art." => PillStyle::new(0xe4eeef, 0xc8dcde, 0x375f66),
+            _ => PillStyle::new(0xf4e8ec, 0xe3ccd4, 0x87455c),
+        }
     }
 }
 
-pub fn domain_style(tag: &str, colorful: bool) -> PillStyle {
+pub fn domain_style(tag: &str, colorful: bool, dark: bool) -> PillStyle {
     if !colorful {
-        return PillStyle::MONO;
+        return PillStyle::mono(dark);
     }
-    match tag {
-        "计" | "电" | "机" | "网" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
-        "医" | "生" | "症" | "药" | "植" | "动" | "鱼" => {
-            PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
+    if dark {
+        match tag {
+            "计" | "电" | "机" | "网" => PillStyle::new(0x23313e, 0x33485c, 0x93bee3),
+            "医" | "生" | "症" | "药" | "植" | "动" | "鱼" => {
+                PillStyle::new(0x38262a, 0x52383e, 0xe39aa8)
+            }
+            "法" | "军" | "政" => PillStyle::new(0x282b3d, 0x3b405b, 0xa8b0e3),
+            "化" | "物" | "数" | "天" | "地" | "建" => {
+                PillStyle::new(0x223330, 0x324c47, 0x8ad1c3)
+            }
+            "经" | "商" | "财" | "体" => PillStyle::new(0x383021, 0x524630, 0xe3c386),
+            "古" | "语" | "音" | "文" | "口" | "俚" | "美俚" | "俗" => {
+                PillStyle::new(0x312838, 0x483b52, 0xcca8e3)
+            }
+            _ => PillStyle::MONO_DARK,
         }
-        "法" | "军" | "政" => PillStyle::new(0xe9ebf4, 0xd4d8e8, 0x454d7a),
-        "化" | "物" | "数" | "天" | "地" | "建" => {
-            PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
+    } else {
+        match tag {
+            "计" | "电" | "机" | "网" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
+            "医" | "生" | "症" | "药" | "植" | "动" | "鱼" => {
+                PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
+            }
+            "法" | "军" | "政" => PillStyle::new(0xe9ebf4, 0xd4d8e8, 0x454d7a),
+            "化" | "物" | "数" | "天" | "地" | "建" => {
+                PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
+            }
+            "经" | "商" | "财" | "体" => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
+            "古" | "语" | "音" | "文" | "口" | "俚" | "美俚" | "俗" => {
+                PillStyle::new(0xefe9f3, 0xddd1e6, 0x664878)
+            }
+            _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
         }
-        "经" | "商" | "财" | "体" => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
-        "古" | "语" | "音" | "文" | "口" | "俚" | "美俚" | "俗" => {
-            PillStyle::new(0xefe9f3, 0xddd1e6, 0x664878)
-        }
-        _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
     }
 }
 
-pub fn register_style(tag: &str, colorful: bool) -> PillStyle {
+pub fn register_style(tag: &str, colorful: bool, dark: bool) -> PillStyle {
     if !colorful {
-        return PillStyle::MONO;
+        return PillStyle::mono(dark);
     }
-    match tag.to_ascii_lowercase().as_str() {
-        "idiom" | "proverb" => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
-        "fig." | "lit." | "euphem." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
-        "coll." | "slang" | "internet slang" | "dialect" | "derog." => {
-            PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
+    if dark {
+        match tag.to_ascii_lowercase().as_str() {
+            "idiom" | "proverb" => PillStyle::new(0x302838, 0x463952, 0xcaa8de),
+            "fig." | "lit." | "euphem." => PillStyle::new(0x382b22, 0x523e30, 0xe5b088),
+            "coll." | "slang" | "internet slang" | "dialect" | "derog." => {
+                PillStyle::new(0x38262a, 0x52383e, 0xe39aa8)
+            }
+            "literary" | "archaic" | "old" | "bound form" => {
+                PillStyle::new(0x383021, 0x524630, 0xe3c386)
+            }
+            "tw" | "hk" | "loanword" => PillStyle::new(0x23313e, 0x33485c, 0x93bee3),
+            "computing" | "math." | "physics" | "chemistry" | "medicine" | "tcm" | "botany"
+            | "anatomy" | "military" | "sports" | "music" | "law" | "linguistics" => {
+                PillStyle::new(0x223330, 0x324c47, 0x8ad1c3)
+            }
+            _ => PillStyle::MONO_DARK,
         }
-        "literary" | "archaic" | "old" | "bound form" => {
-            PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026)
+    } else {
+        match tag.to_ascii_lowercase().as_str() {
+            "idiom" | "proverb" => PillStyle::new(0xeee8f2, 0xdcd0e4, 0x624a76),
+            "fig." | "lit." | "euphem." => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
+            "coll." | "slang" | "internet slang" | "dialect" | "derog." => {
+                PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c)
+            }
+            "literary" | "archaic" | "old" | "bound form" => {
+                PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026)
+            }
+            "tw" | "hk" | "loanword" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
+            "computing" | "math." | "physics" | "chemistry" | "medicine" | "tcm" | "botany"
+            | "anatomy" | "military" | "sports" | "music" | "law" | "linguistics" => {
+                PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
+            }
+            _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
         }
-        "tw" | "hk" | "loanword" => PillStyle::new(0xe6eef4, 0xcbdbe8, 0x335875),
-        "computing" | "math." | "physics" | "chemistry" | "medicine" | "tcm" | "botany"
-        | "anatomy" | "military" | "sports" | "music" | "law" | "linguistics" => {
-            PillStyle::new(0xe4efec, 0xc8ded9, 0x2f635a)
-        }
-        _ => PillStyle::new(0xeeece6, 0xdad6cb, 0x56544e),
     }
 }
 
-pub fn source_style(source: &Source, colorful: bool) -> PillStyle {
+pub fn source_style(source: &Source, colorful: bool, dark: bool) -> PillStyle {
     if !colorful {
-        return PillStyle::MONO;
+        return PillStyle::mono(dark);
     }
-    match source {
-        Source::Ecdict => PillStyle::new(0xe8ecf3, 0xd5dde8, 0x435269),
-        Source::Cedict => PillStyle::new(0xe4ede4, 0xc9dbc9, 0x3b5941),
-        Source::Imported(name) if crate::mdict::is_book(name) => {
-            PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
+    if dark {
+        match source {
+            Source::Ecdict => PillStyle::new(0x25303d, 0x354659, 0xa2c3e6),
+            Source::Cedict => PillStyle::new(0x243427, 0x364f3b, 0x9ad0a2),
+            Source::Imported(name) if crate::mdict::is_book(name) => {
+                PillStyle::new(0x2f2837, 0x453b50, 0xc6aedb)
+            }
+            Source::Imported(name) if name.to_ascii_lowercase().ends_with(".ifo") => {
+                PillStyle::new(0x382b22, 0x523f31, 0xe3b18a)
+            }
+            Source::Imported(_) => PillStyle::new(0x223336, 0x324b4f, 0x8ecbd1),
         }
-        Source::Imported(name) if name.to_ascii_lowercase().ends_with(".ifo") => {
-            PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
+    } else {
+        match source {
+            Source::Ecdict => PillStyle::new(0xe8ecf3, 0xd5dde8, 0x435269),
+            Source::Cedict => PillStyle::new(0xe4ede4, 0xc9dbc9, 0x3b5941),
+            Source::Imported(name) if crate::mdict::is_book(name) => {
+                PillStyle::new(0xebe6ef, 0xdcd4e3, 0x5c5166)
+            }
+            Source::Imported(name) if name.to_ascii_lowercase().ends_with(".ifo") => {
+                PillStyle::new(0xf4e8dd, 0xe4d0be, 0x8a5433)
+            }
+            Source::Imported(_) => PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66),
         }
-        Source::Imported(_) => PillStyle::new(0xe5eef0, 0xcfdde0, 0x3b5f66),
     }
 }
 
-pub fn familiarity_style(rating: u8, colorful: bool) -> PillStyle {
+pub fn familiarity_style(rating: u8, colorful: bool, dark: bool) -> PillStyle {
     if !colorful || rating == 0 {
-        return PillStyle::MONO;
+        return PillStyle::mono(dark);
     }
-    match rating {
-        1 => PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c),
-        2 => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
-        3 => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
-        4 => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
-        _ => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
+    if dark {
+        match rating {
+            1 => PillStyle::new(0x38262a, 0x52383e, 0xe39aa8),
+            2 => PillStyle::new(0x382b22, 0x523e30, 0xe5b088),
+            3 => PillStyle::new(0x383021, 0x524630, 0xe3c386),
+            4 => PillStyle::new(0x24303d, 0x354759, 0x9bc0e6),
+            _ => PillStyle::new(0x233327, 0x344c3a, 0x96cca0),
+        }
+    } else {
+        match rating {
+            1 => PillStyle::new(0xf5e8ea, 0xe4cdd1, 0x8c3f4c),
+            2 => PillStyle::new(0xf5e9dd, 0xe4ceb9, 0x94542e),
+            3 => PillStyle::new(0xf6eedc, 0xe5d6b5, 0x856026),
+            4 => PillStyle::new(0xe6ecf2, 0xcfdbe6, 0x38516b),
+            _ => PillStyle::new(0xe4ede4, 0xc8dac8, 0x3b5c42),
+        }
     }
 }
 
@@ -310,7 +403,7 @@ pub struct RichGloss {
 
 /// Converts inline CC-CEDICT cross-references like `詞典|词典[ci2 dian3]` or `茶[cha2]`
 /// into readable styled text with clickable Chinese headwords and tone-marked pinyin.
-pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> RichGloss {
+pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool, dark: bool) -> RichGloss {
     let mut out = RichGloss::default();
     let mut cursor = 0usize;
 
@@ -349,7 +442,18 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
             let link_start = out.text.len();
             out.text.push_str(simplified);
             let link_end = out.text.len();
-            let link_color = if colorful { 0x446080 } else { 0x484a46 };
+            let link_color = match (colorful, dark) {
+                (true, true) => 0x8bb4df,
+                (true, false) => 0x446080,
+                (false, true) => 0xd4d2c9,
+                (false, false) => 0x484a46,
+            };
+            let underline_color = match (colorful, dark) {
+                (true, true) => 0x486787,
+                (true, false) => 0xa9bdd4,
+                (false, true) => 0x6f6e67,
+                (false, false) => 0xa8a59d,
+            };
             out.runs.push((
                 link_start..link_end,
                 HighlightStyle {
@@ -357,7 +461,7 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
                     font_weight: Some(FontWeight::MEDIUM),
                     underline: Some(UnderlineStyle {
                         thickness: px(1.),
-                        color: Some(rgb(if colorful { 0xa9bdd4 } else { 0xa8a59d }).into()),
+                        color: Some(rgb(underline_color).into()),
                         wavy: false,
                     }),
                     ..Default::default()
@@ -366,12 +470,12 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
             out.links
                 .push((link_start..link_end, simplified.to_owned()));
             out.text.push(' ');
-            append_pinyin(&mut out, pinyin_raw, tone_colors);
+            append_pinyin(&mut out, pinyin_raw, tone_colors, dark);
             cursor = close + 1;
         } else if looks_pinyin {
             // Standalone bracketed pinyin like `(Taiwan pr. [ci2 dian3])`
             out.text.push_str(&body[cursor..open]);
-            append_pinyin(&mut out, pinyin_raw, tone_colors);
+            append_pinyin(&mut out, pinyin_raw, tone_colors, dark);
             cursor = close + 1;
         } else {
             out.text.push_str(&body[cursor..=close]);
@@ -382,7 +486,7 @@ pub fn format_cedict_gloss(body: &str, colorful: bool, tone_colors: bool) -> Ric
     out
 }
 
-fn append_pinyin(out: &mut RichGloss, raw: &str, tone_colors: bool) {
+fn append_pinyin(out: &mut RichGloss, raw: &str, tone_colors: bool, dark: bool) {
     let syllables = lexicon::pinyin_syllables(raw);
     for (idx, (syllable, tone)) in syllables.into_iter().enumerate() {
         if idx > 0 {
@@ -394,7 +498,7 @@ fn append_pinyin(out: &mut RichGloss, raw: &str, tone_colors: bool) {
         out.runs.push((
             start..end,
             HighlightStyle {
-                color: Some(rgb(tone_color(tone, tone_colors)).into()),
+                color: Some(rgb(tone_color(tone, tone_colors, dark)).into()),
                 ..Default::default()
             },
         ));
@@ -444,15 +548,23 @@ pub fn highlight_term(
     sentence: &str,
     term: &str,
     colorful: bool,
+    dark: bool,
 ) -> Vec<(Range<usize>, HighlightStyle)> {
     if term.is_empty() {
         return Vec::new();
     }
     let mut runs = Vec::new();
+    let fg = match (colorful, dark) {
+        (true, true) => 0xa7dbb0,
+        (true, false) => 0x2f533a,
+        (false, true) => 0xf2efe7,
+        (false, false) => 0x1f2421,
+    };
+    let bg = if dark { 0x2c4231 } else { 0xe4efe3 };
     let highlight = HighlightStyle {
-        color: Some(rgb(if colorful { 0x2f533a } else { 0x1f2421 }).into()),
+        color: Some(rgb(fg).into()),
         font_weight: Some(FontWeight::SEMIBOLD),
-        background_color: colorful.then(|| rgb(0xe4efe3).into()),
+        background_color: colorful.then(|| rgb(bg).into()),
         ..Default::default()
     };
     if term.is_ascii() {
@@ -654,7 +766,7 @@ mod tests {
         assert_eq!(parsed.classifiers[0].simplified, "本");
         assert_eq!(parsed.classifiers[0].reading, "ben3");
 
-        let gloss = format_cedict_gloss(&parsed.senses[0].body, true, true);
+        let gloss = format_cedict_gloss(&parsed.senses[0].body, true, true, false);
         assert_eq!(
             gloss.text,
             "Chinese character dictionary (contrasted with 词典 cí diǎn)"
@@ -662,6 +774,9 @@ mod tests {
         assert_eq!(gloss.links.len(), 1);
         assert_eq!(&gloss.text[gloss.links[0].0.clone()], "词典");
         assert_eq!(gloss.links[0].1, "词典");
+        let dark_gloss = format_cedict_gloss(&parsed.senses[0].body, true, true, true);
+        assert_eq!(dark_gloss.text, gloss.text);
+        assert_ne!(pos_style("n.", true, false), pos_style("n.", true, true));
     }
 
     #[test]
