@@ -92,17 +92,29 @@ ditto -x -k "$ZIP_OUT" "$WORK/check"
 check_app "$WORK/check/Leafdict.app"
 
 # 2. A DMG with the stapled app and an Applications link, itself signed,
-#    notarized and stapled.
-STAGE="$WORK/stage"
-mkdir -p "$STAGE"
-chmod 755 "$STAGE"
-ditto "$APP" "$STAGE/Leafdict.app"
-ln -s /Applications "$STAGE/Applications"
+#    notarized and stapled. Build a generously sized writable image first and
+#    convert it to UDZO so hdiutil's -srcfolder auto-sizer cannot run out of
+#    space on larger universal binaries.
+rm -rf "$WORK/submit.zip" "$WORK/check"
+APP_MB="$(du -sm "$APP" | awk '{print $1}')"
+DMG_MB="$((APP_MB + 80))"
+RW_DMG="$WORK/Leafdict-rw.dmg"
 DMG="$WORK/Leafdict.dmg"
+mkdir -p "$MOUNT"
 for attempt in 1 2 3; do
-    rm -f "$DMG"
-    hdiutil create -volname Leafdict -srcfolder "$STAGE" -ov -format UDZO -imagekey zlib-level=9 "$DMG" && break
-    [ "$attempt" -lt 3 ] || { echo "hdiutil create failed 3 times" >&2; exit 1; }
+    hdiutil detach "$MOUNT" -force -quiet >/dev/null 2>&1 || true
+    rm -f "$RW_DMG" "$DMG"
+    if hdiutil create -volname Leafdict -size "${DMG_MB}m" -fs HFS+ -ov -format UDRW "$RW_DMG" \
+        && hdiutil attach "$RW_DMG" -nobrowse -readwrite -mountpoint "$MOUNT" >/dev/null \
+        && ditto "$APP" "$MOUNT/Leafdict.app" \
+        && ln -s /Applications "$MOUNT/Applications" \
+        && (hdiutil detach "$MOUNT" -quiet || { sleep 3; hdiutil detach "$MOUNT" -force -quiet; }) \
+        && hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
+    then
+        rm -f "$RW_DMG"
+        break
+    fi
+    [ "$attempt" -lt 3 ] || { echo "hdiutil DMG creation failed 3 times" >&2; exit 1; }
     sleep 5
 done
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
