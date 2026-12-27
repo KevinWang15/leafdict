@@ -23,6 +23,7 @@ mod query_field;
 mod quick_lookup;
 mod speech;
 mod theme;
+use gpui::components::{SplitDirection, SplitPaneEvent, SplitPaneState, split_pane};
 use gpui::{prelude::*, *};
 use lexicon::Lexicon;
 use library::Library;
@@ -84,8 +85,8 @@ struct NavSnapshot {
 
 struct Desk {
     title_drag_origin: Option<Point<Pixels>>,
-    sidebar_width: Option<Pixels>,
-    resizing: bool,
+    split: Entity<SplitPaneState>,
+    gpui_theme_dark: Option<bool>,
     lex: Lexicon,
     ids: HashMap<SharedString, usize>,
     field: Entity<QueryField>,
@@ -158,10 +159,20 @@ impl Desk {
                 )
             }
         };
+        let split = cx.new(|cx| {
+            SplitPaneState::new(cx)
+                .direction(SplitDirection::Horizontal)
+                .default_ratio(0.236)
+                .clamp_range(0.17, 0.36)
+        });
+        cx.subscribe(&split, |_, _, _: &SplitPaneEvent, cx| {
+            cx.notify();
+        })
+        .detach();
         let mut desk = Self {
             title_drag_origin: None,
-            sidebar_width: None,
-            resizing: false,
+            split,
+            gpui_theme_dark: None,
             lex,
             ids,
             field,
@@ -515,6 +526,7 @@ fn main() {
     let app = gpui_platform::application();
     app.on_reopen(|cx| show_request(Request::Show, cx));
     app.run(move |cx| {
+        gpui::components::init_components(cx);
         cx.set_global(speech::RecordingPlayer::default());
         query_field::bind_keys(cx);
         cx.bind_keys([

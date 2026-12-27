@@ -63,8 +63,9 @@ impl Desk {
             && (cfg!(windows)
                 || (cfg!(target_os = "linux")
                     && matches!(window.window_decorations(), Decorations::Client { .. })));
+        let brand_width = self.sidebar_width(window, cx);
         let brand = drag_area(window, cx)
-            .w(self.sidebar_width(window))
+            .w(brand_width)
             .flex_none()
             .rounded_tl(radius)
             .border_r_1()
@@ -73,10 +74,9 @@ impl Desk {
             .items_center()
             .gap(px(9.))
             .pl(px(if mac_lights { 79. } else { 13. }))
-            .when(
-                !mac_lights || self.sidebar_width(window) >= px(195.),
-                |brand| brand.child(img(navigation::LOGO.clone()).size(px(25.))),
-            )
+            .when(!mac_lights || brand_width >= px(195.), |brand| {
+                brand.child(img(navigation::LOGO.clone()).size(px(25.)))
+            })
             .child(
                 div()
                     .flex()

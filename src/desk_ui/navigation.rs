@@ -9,6 +9,8 @@ pub(super) static LOGO: LazyLock<Arc<Image>> = LazyLock::new(|| {
     ))
 });
 
+pub(super) const SPLIT_HANDLE_SIZE: Pixels = px(5.);
+
 impl Desk {
     pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_page(Page::Search, window, cx);
@@ -278,20 +280,21 @@ impl Desk {
             .child(chrome::drag_area(window, cx).flex_1().min_w(px(8.)))
     }
 
-    pub(super) fn sidebar_width(&self, window: &Window) -> Pixels {
-        let width = window.viewport_size().width;
-        self.sidebar_width
-            .unwrap_or(if width < px(790.) { px(188.) } else { px(228.) })
-            .clamp(px(164.), (width - px(400.)).clamp(px(164.), px(320.)))
+    pub(super) fn sidebar_width(&self, window: &Window, cx: &App) -> Pixels {
+        let total = f32::from(window.viewport_size().width);
+        let handle = f32::from(SPLIT_HANDLE_SIZE);
+        let ratio = self.split.read(cx).ratio();
+        let first = ratio * (total - handle).max(0.0);
+        px((first + (handle + 1.0) * 0.5).round())
     }
 
-    pub(super) fn sidebar(&self, window: &Window, theme: Theme, cx: &mut Context<Self>) -> Div {
+    pub(super) fn sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> Div {
         let saved_count = self.saved_count();
         let due_count = self.due_count();
         let mut rail = div()
-            .w(self.sidebar_width(window))
-            .h_full()
-            .flex_none()
+            .size_full()
+            .min_w_0()
+            .min_h_0()
             .flex()
             .flex_col()
             .bg(chrome::Material::Sidebar.fill(theme))

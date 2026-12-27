@@ -2712,6 +2712,10 @@ impl Render for Desk {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = Theme::resolve(self.library.prefs.theme, window.appearance());
         window.set_appearance_override(Some(theme.window_appearance()));
+        if self.gpui_theme_dark != Some(theme.dark) {
+            theme.sync_gpui(cx);
+            self.gpui_theme_dark = Some(theme.dark);
+        }
         let radius = px(0.);
         if cx.compositor_name() == "Wayland" {
             window.set_client_corner_radii(Corners::all(radius));
@@ -2765,7 +2769,7 @@ impl Render for Desk {
                 desk.finish_note(cx);
                 cx.quit();
             }))
-            .on_mouse_move(cx.listener(|desk, event: &MouseMoveEvent, window, cx| {
+            .on_mouse_move(cx.listener(|desk, event: &MouseMoveEvent, window, _| {
                 if let Some(origin) = desk.title_drag_origin {
                     if event.pressed_button != Some(MouseButton::Left) {
                         desk.title_drag_origin = None;
@@ -2774,23 +2778,11 @@ impl Render for Desk {
                         window.start_window_move();
                     }
                 }
-                if desk.resizing {
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        desk.sidebar_width = Some(event.position.x.clamp(
-                            px(164.),
-                            (window.viewport_size().width - px(400.)).clamp(px(164.), px(320.)),
-                        ));
-                    } else {
-                        desk.resizing = false;
-                    }
-                    cx.notify();
-                }
             }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|desk, _, _, _| {
                     desk.title_drag_origin = None;
-                    desk.resizing = false;
                 }),
             )
             .on_action(cx.listener(|desk, _: &LookupClipboard, window, cx| {
@@ -2879,45 +2871,31 @@ impl Render for Desk {
                     .rounded_bl(radius)
                     .rounded_br(radius)
                     .overflow_hidden()
-                    .child(self.sidebar(window, theme, cx))
                     .child(
-                        div()
-                            .id("pane-divider")
-                            .w(px(1.))
-                            .h_full()
-                            .flex_none()
-                            .cursor(CursorStyle::ResizeColumn)
-                            .bg(rgb(theme.line))
-                            .hover(move |s| s.w(px(3.)).bg(rgb(theme.divider_hover)))
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(|desk, event: &MouseDownEvent, _, cx| {
-                                    desk.resizing = event.click_count == 1;
-                                    if event.click_count == 2 {
-                                        desk.sidebar_width = None;
-                                    }
-                                    cx.notify();
-                                }),
+                        split_pane("workspace-split", &self.split)
+                            .handle_size(navigation::SPLIT_HANDLE_SIZE)
+                            .show_grip(false)
+                            .bg(chrome::Material::Sidebar.fill(theme))
+                            .first(self.sidebar(theme, cx))
+                            .second(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .size_full()
+                                    .min_w_0()
+                                    .min_h_0()
+                                    .bg(rgb(theme.paper))
+                                    .when(self.page == Page::Settings, |pane| {
+                                        pane.child(self.settings_view(theme, cx))
+                                    })
+                                    .when(
+                                        !matches!(self.page, Page::Dictionaries | Page::Settings),
+                                        |pane| pane.child(self.reading_pane(theme, cx)),
+                                    )
+                                    .when(self.page == Page::Dictionaries, |pane| {
+                                        pane.child(self.catalog_view(theme, cx))
+                                    }),
                             ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .bg(rgb(theme.paper))
-                            .when(self.page == Page::Settings, |pane| {
-                                pane.child(self.settings_view(theme, cx))
-                            })
-                            .when(
-                                !matches!(self.page, Page::Dictionaries | Page::Settings),
-                                |pane| pane.child(self.reading_pane(theme, cx)),
-                            )
-                            .when(self.page == Page::Dictionaries, |pane| {
-                                pane.child(self.catalog_view(theme, cx))
-                            }),
                     ),
             )
             .children(chrome::resize_handles(window))

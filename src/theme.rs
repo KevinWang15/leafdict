@@ -1,5 +1,5 @@
 use crate::library::ThemeMode;
-use gpui::{Hsla, WindowAppearance, hsla};
+use gpui::{App, Hsla, WindowAppearance, hsla, rgb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Theme {
@@ -438,6 +438,28 @@ impl Theme {
         } else {
             WindowAppearance::Light
         }
+    }
+
+    /// Syncs `gpui::components::Theme` tokens with Leafdict's active palette so built-in
+    /// GPUI components (`SplitPane`, etc.) blend seamlessly in Light and Dark mode.
+    pub fn sync_gpui(self, cx: &mut App) {
+        let mut gpui_theme = if self.dark {
+            gpui::components::Theme::dark()
+        } else {
+            gpui::components::Theme::light()
+        };
+        gpui_theme.background = rgb(self.paper).into();
+        gpui_theme.sidebar_bg = rgb(self.chrome).into();
+        gpui_theme.sidebar_border = rgb(self.line).into();
+        gpui_theme.surface = rgb(self.card).into();
+        gpui_theme.surface_muted = rgb(self.surface_muted).into();
+        gpui_theme.surface_hover = rgb(self.row_hover).into();
+        gpui_theme.foreground = rgb(self.ink).into();
+        gpui_theme.muted_foreground = rgb(self.muted).into();
+        gpui_theme.border = rgb(self.line).into();
+        gpui_theme.primary = rgb(self.brand_dot).into();
+        gpui_theme.ring = rgb(self.brand_dot).into();
+        gpui::components::Theme::set_global(gpui_theme, cx);
     }
 }
 

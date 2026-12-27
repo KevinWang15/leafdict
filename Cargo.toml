@@ -5,8 +5,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-gpui = { git = "https://github.com/KevinWang15/gpui", rev = "f6279d5a4597ea1b17de3950fc1d88d18888c46e", default-features = false, features = ["windows-manifest"] }
-gpui_platform = { git = "https://github.com/KevinWang15/gpui", rev = "f6279d5a4597ea1b17de3950fc1d88d18888c46e", features = ["font-kit", "x11", "wayland"] }
+gpui = { git = "https://github.com/KevinWang15/gpui", rev = "31d4fd05ffbf51d292586bb4786ad9301de2b7b2", default-features = false, features = ["windows-manifest", "components"] }
+gpui_platform = { git = "https://github.com/KevinWang15/gpui", rev = "31d4fd05ffbf51d292586bb4786ad9301de2b7b2", features = ["font-kit", "x11", "wayland"] }
 dirs = "6"
 tempfile = "3"
 flate2 = "1"
