@@ -104,7 +104,7 @@ mkdir -p "$MOUNT"
 for attempt in 1 2 3; do
     hdiutil detach "$MOUNT" -force -quiet >/dev/null 2>&1 || true
     rm -f "$RW_DMG" "$DMG"
-    if hdiutil create -volname Leafdict -size "${DMG_MB}m" -fs HFS+ -ov -format UDRW "$RW_DMG" \
+    if hdiutil create -volname Leafdict -size "${DMG_MB}m" -fs HFS+ -type UDIF -ov "$RW_DMG" \
         && hdiutil attach "$RW_DMG" -nobrowse -readwrite -mountpoint "$MOUNT" >/dev/null \
         && ditto "$APP" "$MOUNT/Leafdict.app" \
         && ln -s /Applications "$MOUNT/Applications" \
