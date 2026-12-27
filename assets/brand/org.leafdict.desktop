@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Leafdict
-Comment=Offline Chinese–English dictionary
+Comment=Offline dictionary with a word book and flashcards
 Exec=leafdict
 Icon=org.leafdict
 Terminal=false

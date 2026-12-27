@@ -1,6 +1,6 @@
 # Leafdict
 
-A native, offline Mandarin Chinese–English dictionary for Linux, macOS, and Windows. The dictionary ships inside the executable: no API key, account, or first-run download.
+A native, offline desktop dictionary for Linux, macOS, and Windows. It opens MDict, StarDict, and TSV dictionaries in any language, and keeps a word book with flashcard review and personal notes. Two dictionaries ship inside the executable, so it works with no API key, account, or first-run download: ECDICT (English headwords with Chinese definitions) and CC-CEDICT (Chinese headwords with English meanings).
 
 ![Leafdict on Wayland: a translucent title bar and sidebar beside the opaque dictionary entry for “read”](docs/window.png)
 

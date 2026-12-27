@@ -169,7 +169,7 @@ jobs:
           cat > notes.md <<EOF
           ## Leafdict $VERSION
 
-          A native, offline Mandarin Chinese–English dictionary for macOS, Windows and Linux.
+          A native, offline desktop dictionary for macOS, Windows and Linux. It opens MDict, StarDict and TSV dictionaries in any language, and ships with ECDICT and CC-CEDICT built in.
 
           - **macOS** (universal: Apple Silicon and Intel; Developer ID signed and notarized by Apple): \`Leafdict-$VERSION-macos-universal.dmg\`. Open it and drag **Leafdict.app** to **Applications**. The same app is in \`Leafdict-$VERSION-macos-universal.zip\`.
           - **Windows** (x64): \`Leafdict-$VERSION-windows-x86_64.zip\`. Unpack it and run **leafdict.exe**.
